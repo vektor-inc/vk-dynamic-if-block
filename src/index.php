@@ -1267,6 +1267,54 @@ function vk_dynamic_if_block_get_page_select_options()
 }
 
 /**
+ * Check whether the block editor reads the inner blocks template from the block type settings.
+ *
+ * WordPress 7.2 (Gutenberg 23.8.0) deprecated passing a template to InnerBlocks, and reads the
+ * template declared in the block type settings instead. Older editors ignore the block type
+ * setting, so judging them as supported would insert the block without its child blocks and
+ * without any error. A version that cannot be judged is therefore treated as unsupported, which
+ * only leaves the deprecation warning.
+ *
+ * WordPress 7.2（Gutenberg 23.8.0）で InnerBlocks に template を渡す書き方が非推奨になり、
+ * ブロックの設定で宣言した template が読まれるようになった。古いエディタはブロックの設定の
+ * template を読まないため、対応と誤判定するとエラーも出ずに子ブロックが並ばなくなる。
+ * そのため判定できないバージョンは未対応として扱う（未対応と誤判定しても警告が残るだけで済む）。
+ *
+ * @param string $wp_version        WordPress version, such as '7.2' or '7.2-RC2'. / WordPress のバージョン（'7.2' や '7.2-RC2' など）。
+ * @param string $gutenberg_version Version of the Gutenberg plugin, or an empty string when the plugin is not active. / Gutenberg プラグインのバージョン。プラグインが有効でなければ空文字。
+ *
+ * @return bool True when the block type template is supported. / ブロックの設定の template に対応していれば true。
+ */
+function vk_dynamic_if_block_is_block_type_template_supported($wp_version, $gutenberg_version)
+{
+    if (! is_string($wp_version) || ! is_string($gutenberg_version)) {
+        return false;
+    }
+
+    // With the Gutenberg plugin active, the editor comes from the plugin, so judge by its version
+    // (WordPress 7.2 with an older Gutenberg plugin does not read the block type template).
+    // Gutenberg プラグインが有効なときはエディタがプラグイン側のものになるため、そのバージョンで判定する
+    // （WordPress 7.2 でも Gutenberg プラグインが古ければ、ブロックの設定の template は読まれない）
+    if ('' !== $gutenberg_version) {
+        return version_compare($gutenberg_version, '23.8.0', '>=');
+    }
+
+    // version_compare() judges a pre-release such as '7.2-RC2' as lower than '7.2', although its
+    // editor already supports the block type template, so compare the numeric part before '-'.
+    // version_compare() は '7.2-RC2' などのプレリリースを '7.2' より小さいと判定するが、
+    // そのエディタは対応済みのため、'-' より前の数値部分で比べる
+    $wp_version_number = strstr($wp_version, '-', true);
+    if (false === $wp_version_number) {
+        $wp_version_number = $wp_version;
+    }
+    if (! preg_match('/^\d+(\.\d+)*$/', $wp_version_number)) {
+        return false;
+    }
+
+    return version_compare($wp_version_number, '7.2', '>=');
+}
+
+/**
  * Set localize script data.
  *
  * @return void
@@ -1407,6 +1455,14 @@ function vk_dynamic_if_block_set_localize_script()
     // ページ選択オプション
     $page_options = vk_dynamic_if_block_get_page_select_options();
 
+    // Whether the editor reads the inner blocks template from the block type settings.
+    // 子ブロックの初期配置（template）をエディタがブロックの設定から読むか
+    global $wp_version;
+    $is_block_type_template_supported = vk_dynamic_if_block_is_block_type_template_supported(
+        is_string($wp_version) ? $wp_version : '',
+        defined('GUTENBERG_VERSION') ? (string) GUTENBERG_VERSION : ''
+    );
+
     wp_localize_script(
         'vk-dynamic-if-block',
         'vkDynamicIfBlockLocalizeData',
@@ -1418,7 +1474,10 @@ function vk_dynamic_if_block_set_localize_script()
             'currentSiteLanguage' => get_locale(),
             'taxonomySelectOptions' => $taxonomy_options,
             'termSelectOptions' => $term_options,
-            'pageSelectOptions' => $page_options
+            'pageSelectOptions' => $page_options,
+            // wp_localize_script() turns this boolean into '1' or '', and src/index.js compares it with '1'.
+            // wp_localize_script() でこの真偽値は '1' か '' になり、src/index.js は '1' と比べて判定する
+            'isBlockTypeTemplateSupported' => $is_block_type_template_supported,
         ]
     );
 }
