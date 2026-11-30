@@ -1063,13 +1063,10 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 							}
 							help={
 								values.postField === 'excerpt'
-									? `${ __(
-											'Only an excerpt entered in the Excerpt field counts.',
+									? __(
+											'Only an excerpt entered in the Excerpt field counts, not text generated automatically from the content.',
 											'vk-dynamic-if-block'
-									  ) } ${ __(
-											'Text generated automatically from the content does not count.',
-											'vk-dynamic-if-block'
-									  ) }`
+									  )
 									: undefined
 							}
 							__next40pxDefaultSize={ true }
