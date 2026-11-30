@@ -3365,9 +3365,11 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
      * Test for the judgement of whether the editor reads the inner blocks template from the block type settings.
      * エディタが子ブロックの初期配置（template）をブロックの設定から読むかの判定テスト
      *
-     * Without the Gutenberg plugin, WordPress 7.2 or later (including pre-releases) is supported.
+     * Without the Gutenberg plugin, WordPress 7.2 is supported only for the final release and release
+     * candidates, and 7.3 or later is supported even for pre-releases.
      * With the Gutenberg plugin, only its version is used and the WordPress version is ignored.
-     * Gutenberg プラグインが無い場合は WordPress 7.2 以降（プレリリースを含む）を対応とする。
+     * Gutenberg プラグインが無い場合、WordPress 7.2 は正式版とリリース候補だけを対応とし、
+     * 7.3 以降はプレリリースでも対応とする。
      * Gutenberg プラグインがある場合はそのバージョンだけで判定し、WordPress のバージョンは見ない。
      */
     public function test_vk_dynamic_if_block_is_block_type_template_supported()
@@ -3375,7 +3377,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
         // Test cases.
         // テストの配列
         $test_cases = array(
-            // Without the Gutenberg plugin. / Gutenberg プラグインが無い場合
+            // Without the Gutenberg plugin: before 7.2. / Gutenberg プラグインが無い場合: 7.2 より前
             array(
                 'test_condition_name' => 'Gutenberg なし・WordPress 7.1 の場合 => false',
                 'wp_version'          => '7.1',
@@ -3389,8 +3391,40 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                 'expected'            => false,
             ),
             array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.1.5 の場合 => false',
+                'wp_version'          => '7.1.5',
+                'gutenberg_version'   => '',
+                'expected'            => false,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.1-RC1 の場合 => false',
+                'wp_version'          => '7.1-RC1',
+                'gutenberg_version'   => '',
+                'expected'            => false,
+            ),
+            // Without the Gutenberg plugin: 7.2 final releases and release candidates.
+            // Gutenberg プラグインが無い場合: 7.2 の正式版とリリース候補
+            array(
                 'test_condition_name' => 'Gutenberg なし・WordPress 7.2 の場合 => true',
                 'wp_version'          => '7.2',
+                'gutenberg_version'   => '',
+                'expected'            => true,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2.0 の場合 => true',
+                'wp_version'          => '7.2.0',
+                'gutenberg_version'   => '',
+                'expected'            => true,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2.1 の場合 => true',
+                'wp_version'          => '7.2.1',
+                'gutenberg_version'   => '',
+                'expected'            => true,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2-RC1 の場合 => true',
+                'wp_version'          => '7.2-RC1',
                 'gutenberg_version'   => '',
                 'expected'            => true,
             ),
@@ -3401,23 +3435,81 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                 'expected'            => true,
             ),
             array(
-                'test_condition_name' => 'Gutenberg なし・WordPress 7.2-beta1 の場合 => true',
-                'wp_version'          => '7.2-beta1',
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2.1-RC1 の場合 => true',
+                'wp_version'          => '7.2.1-RC1',
                 'gutenberg_version'   => '',
                 'expected'            => true,
             ),
             array(
-                'test_condition_name' => 'Gutenberg なし・WordPress 7.2-alpha-61000 の場合 => true',
-                'wp_version'          => '7.2-alpha-61000',
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2-rc2（小文字）の場合 => true',
+                'wp_version'          => '7.2-rc2',
                 'gutenberg_version'   => '',
                 'expected'            => true,
             ),
+            // Without the Gutenberg plugin: other 7.2 pre-releases.
+            // Gutenberg プラグインが無い場合: 7.2 のそれ以外のプレリリース
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2-alpha の場合 => false',
+                'wp_version'          => '7.2-alpha',
+                'gutenberg_version'   => '',
+                'expected'            => false,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2-alpha-61000 の場合 => false',
+                'wp_version'          => '7.2-alpha-61000',
+                'gutenberg_version'   => '',
+                'expected'            => false,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2.0-alpha の場合 => false',
+                'wp_version'          => '7.2.0-alpha',
+                'gutenberg_version'   => '',
+                'expected'            => false,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2-beta1 の場合 => false',
+                'wp_version'          => '7.2-beta1',
+                'gutenberg_version'   => '',
+                'expected'            => false,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2-unknown の場合 => false',
+                'wp_version'          => '7.2-unknown',
+                'gutenberg_version'   => '',
+                'expected'            => false,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2-src の場合 => false',
+                'wp_version'          => '7.2-src',
+                'gutenberg_version'   => '',
+                'expected'            => false,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.2-RC（数字なし）の場合 => false',
+                'wp_version'          => '7.2-RC',
+                'gutenberg_version'   => '',
+                'expected'            => false,
+            ),
+            // Without the Gutenberg plugin: 7.3 or later. / Gutenberg プラグインが無い場合: 7.3 以降
             array(
                 'test_condition_name' => 'Gutenberg なし・WordPress 7.3-alpha の場合 => true',
                 'wp_version'          => '7.3-alpha',
                 'gutenberg_version'   => '',
                 'expected'            => true,
             ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 7.3-unknown の場合 => true',
+                'wp_version'          => '7.3-unknown',
+                'gutenberg_version'   => '',
+                'expected'            => true,
+            ),
+            array(
+                'test_condition_name' => 'Gutenberg なし・WordPress 8.0-alpha の場合 => true',
+                'wp_version'          => '8.0-alpha',
+                'gutenberg_version'   => '',
+                'expected'            => true,
+            ),
+            // Without the Gutenberg plugin: unexpected values. / Gutenberg プラグインが無い場合: 想定外の値
             array(
                 'test_condition_name' => 'Gutenberg なし・WordPress のバージョンが空文字の場合 => false',
                 'wp_version'          => '',
@@ -3525,9 +3617,13 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
         };
         add_filter('pre_http_request', $block_http_request);
 
-        // Keep the original version to restore it even when an assertion fails.
-        // 失敗した場合も元に戻せるよう、元のバージョンを控えておく
+        // Keep the original version and the original registration of the editor script (a copy, or
+        // false when it was not registered) to restore them even when an assertion fails.
+        // 失敗した場合も元に戻せるよう、元のバージョンとエディタのスクリプトの元の登録内容
+        // （登録されていなければ false）の写しを控えておく
         $original_wp_version = $wp_version;
+        $registered_script   = wp_scripts()->query('vk-dynamic-if-block', 'registered');
+        $original_script     = $registered_script ? clone $registered_script : false;
 
         try {
             foreach ( $test_cases as $case ) {
@@ -3558,7 +3654,13 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
             // 後始末
             $wp_version = $original_wp_version;
             remove_filter('pre_http_request', $block_http_request);
+
+            // Put the editor script back to its registration state before the test.
+            // エディタのスクリプトをテスト前の登録状態に戻す
             wp_deregister_script('vk-dynamic-if-block');
+            if (false !== $original_script) {
+                wp_scripts()->registered['vk-dynamic-if-block'] = $original_script;
+            }
         }
     }
 

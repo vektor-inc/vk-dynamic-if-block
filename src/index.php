@@ -1272,13 +1272,29 @@ function vk_dynamic_if_block_get_page_select_options()
  * WordPress 7.2 (Gutenberg 23.8.0) deprecated passing a template to InnerBlocks, and reads the
  * template declared in the block type settings instead. Older editors ignore the block type
  * setting, so judging them as supported would insert the block without its child blocks and
- * without any error. A version that cannot be judged is therefore treated as unsupported, which
- * only leaves the deprecation warning.
+ * without any error. Only versions known to include the change are therefore treated as
+ * supported, and anything else only leaves the deprecation warning.
+ *
+ * Without the Gutenberg plugin, the WordPress version is judged as follows:
+ * - Before 7.2: unsupported.
+ * - 7.2 (including 7.2.x): supported for the final release and release candidates (RC + number),
+ *   because no features are added after the first release candidate. Alpha, beta and unknown
+ *   suffixes are unsupported, because a build made before the change was merged cannot be told
+ *   apart from one made after it.
+ * - 7.3 or later: supported even for pre-releases, because they include what 7.2 added.
  *
  * WordPress 7.2（Gutenberg 23.8.0）で InnerBlocks に template を渡す書き方が非推奨になり、
  * ブロックの設定で宣言した template が読まれるようになった。古いエディタはブロックの設定の
  * template を読まないため、対応と誤判定するとエラーも出ずに子ブロックが並ばなくなる。
- * そのため判定できないバージョンは未対応として扱う（未対応と誤判定しても警告が残るだけで済む）。
+ * そのため変更が入っていると確認できるバージョンだけを対応とし、それ以外は未対応として扱う
+ * （未対応と誤判定しても警告が残るだけで済む）。
+ *
+ * Gutenberg プラグインが無いときは、WordPress のバージョンで次のように判定する。
+ * - 7.2 より前: 未対応。
+ * - 7.2（7.2.x を含む）: 正式版とリリース候補（RC + 数字）は対応。最初のリリース候補より後に
+ *   機能は追加されないため。alpha・beta・未知の接尾辞は、変更が取り込まれる前に作られたビルドと
+ *   後に作られたビルドを見分けられないため未対応。
+ * - 7.3 以降: 7.2 で入った変更を含むため、プレリリースでも対応。
  *
  * @param string $wp_version        WordPress version, such as '7.2' or '7.2-RC2'. / WordPress のバージョン（'7.2' や '7.2-RC2' など）。
  * @param string $gutenberg_version Version of the Gutenberg plugin, or an empty string when the plugin is not active. / Gutenberg プラグインのバージョン。プラグインが有効でなければ空文字。
@@ -1299,19 +1315,34 @@ function vk_dynamic_if_block_is_block_type_template_supported($wp_version, $gute
         return version_compare($gutenberg_version, '23.8.0', '>=');
     }
 
-    // version_compare() judges a pre-release such as '7.2-RC2' as lower than '7.2', although its
-    // editor already supports the block type template, so compare the numeric part before '-'.
-    // version_compare() は '7.2-RC2' などのプレリリースを '7.2' より小さいと判定するが、
-    // そのエディタは対応済みのため、'-' より前の数値部分で比べる
-    $wp_version_number = strstr($wp_version, '-', true);
-    if (false === $wp_version_number) {
-        $wp_version_number = $wp_version;
-    }
-    if (! preg_match('/^\d+(\.\d+)*$/', $wp_version_number)) {
+    // Split the version into major, minor and the suffix after '-' (such as 'RC2').
+    // An unexpected format is treated as unsupported.
+    // メジャー・マイナーと「-」以降の接尾辞（'RC2' など）に分ける。想定外の形は未対応として扱う
+    if (! preg_match('/^(\d+)\.(\d+)(?:\.\d+)*(?:-(.+))?$/', $wp_version, $matches)) {
         return false;
     }
 
-    return version_compare($wp_version_number, '7.2', '>=');
+    // Compare major and minor as integers, not with version_compare(), which is affected by the
+    // number of parts (it judges '7.2.0' as higher than '7.2').
+    // version_compare() は桁数の違いに影響される（'7.2.0' を '7.2' より大きいと判定する）ため、
+    // メジャー・マイナーを整数で比べる
+    $major  = (int) $matches[1];
+    $minor  = (int) $matches[2];
+    $suffix = isset($matches[3]) ? $matches[3] : '';
+
+    // Before 7.2. / 7.2 より前
+    if ($major < 7 || ( 7 === $major && $minor < 2 )) {
+        return false;
+    }
+
+    // 7.3 or later, including pre-releases. / 7.3 以降（プレリリースを含む）
+    if (7 < $major || 2 < $minor) {
+        return true;
+    }
+
+    // 7.2: only the final release and release candidates (RC + number).
+    // 7.2: 正式版とリリース候補（RC + 数字）だけを対応とする
+    return '' === $suffix || 1 === preg_match('/^RC\d+$/i', $suffix);
 }
 
 /**
