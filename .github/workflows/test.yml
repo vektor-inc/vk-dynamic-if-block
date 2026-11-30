@@ -13,7 +13,7 @@ jobs:
         strategy:
             matrix:
                 php-versions: ['8.4','8.2','7.4']
-                wp-versions: ['6.9','6.8','6.7']
+                wp-versions: ['7.1.5','7.0.9','6.9.12']
         services:
             mysql:
                 image: mysql:5.7
@@ -55,13 +55,20 @@ jobs:
                 n=0
                 until [ "$n" -ge 3 ]
                 do
-                  WP_ENV_PHP_VERSION=${{ matrix.php-versions }} WP_ENV_CORE=WordPress/WordPress#${{ matrix.wp-versions }} npm run wp-env start --update && break
+                  WP_ENV_PHP_VERSION=${{ matrix.php-versions }} WP_ENV_CORE=WordPress/WordPress#${{ matrix.wp-versions }} npm run wp-env start -- --update && break
                   n=$((n+1))
                   echo "Retrying wp-env start --update ($n)..."
                   sleep 5
                 done
             - name: Check WordPress Version
-              run: npm run wp-env run cli wp core version
+              run: |
+                actual_version=$(npm run --silent wp-env run cli wp core version | tail -n 1 | tr -d '\r')
+                expected_version="${{ matrix.wp-versions }}"
+                echo "Expected: $expected_version / Actual: $actual_version"
+                if [ "$actual_version" != "$expected_version" ]; then
+                  echo "::error::WordPress version mismatch (expected $expected_version, got $actual_version)"
+                  exit 1
+                fi
             - name: Start Environment
               run: npx wp-env start && sudo chmod -R 777 ~/wp-env
             - name: Run PHP Unit Test
