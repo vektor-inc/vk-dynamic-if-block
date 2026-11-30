@@ -69,7 +69,7 @@ jobs:
                   echo "::error::WordPress version mismatch (expected $expected_version, got $actual_version)"
                   exit 1
                 fi
-            - name: Start Environment
-              run: npx wp-env start && sudo chmod -R 777 ~/wp-env
+            - name: Change Permissions
+              run: sudo chmod -R 777 ~/wp-env
             - name: Run PHP Unit Test
               run: npm run phpunit
