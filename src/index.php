@@ -634,6 +634,8 @@ function vk_dynamic_if_block_evaluate_condition($condition)
             return vk_dynamic_if_block_check_post_author($values);
         case 'customField':
             return vk_dynamic_if_block_check_custom_field($values);
+        case 'postField':
+            return vk_dynamic_if_block_check_post_field($values);
         case 'period':
             return vk_dynamic_if_block_check_period($values);
         case 'loginUser':
@@ -871,6 +873,58 @@ function vk_dynamic_if_block_check_custom_field($values)
         default:
             return true;
     }
+}
+
+/**
+ * Check post field condition.
+ *
+ * Judges whether a field of the current post (the excerpt or the featured image) is set.
+ * When the field is 'none', empty or unknown, the condition means "no restriction" and
+ * the rule is not checked. A page without a current post (404, search results with no
+ * hits, etc.) is treated as "not set". Any rule other than 'isNotSet' (including an
+ * unset or unknown value) is treated as 'isSet'.
+ *
+ * 表示中の投稿の項目（抜粋・アイキャッチ画像）が設定されているかを判定する。
+ * 項目が 'none'・空・未知の値のときは「条件なし」とし、ルールは見ない。
+ * 表示中の投稿が無いページ（404・検索結果0件など）は「設定されていない」として扱う。
+ * ルールは 'isNotSet' 以外（未保存・未知の値を含む）を 'isSet' として扱う。
+ *
+ * @param array $values Condition values. / 条件の値。
+ *
+ * @return bool Evaluation result. / 判定結果。
+ */
+function vk_dynamic_if_block_check_post_field($values)
+{
+    $field = $values['postField'] ?? '';
+    if (! in_array($field, array( 'excerpt', 'featuredImage' ), true)) {
+        return true;
+    }
+
+    // Judge whether the field of the current post is set. / 表示中の投稿の項目が設定されているかを判定する
+    $post_id = get_the_ID();
+    $is_set  = false;
+    if ($post_id) {
+        if ('excerpt' === $field) {
+            // Core generates an excerpt from the content when the trimmed excerpt is empty,
+            // while has_excerpt() also returns true for a whitespace only excerpt.
+            // Use trim() so that the judgement matches what core actually displays.
+            // コアは trim した抜粋が空なら本文から抜粋を自動生成する一方、
+            // has_excerpt() は空白だけの抜粋も「あり」と返す。
+            // コアが実際に表示する内容と判定を一致させるため trim() で判定する
+            $is_set = '' !== trim((string) get_post_field('post_excerpt', $post_id, 'raw'));
+        } else {
+            // has_post_thumbnail() also returns true for an ID of a missing attachment,
+            // so make sure that the image can actually be retrieved.
+            // has_post_thumbnail() は存在しない添付の ID でも true を返すため、
+            // 画像を実際に取得できることまで確かめる
+            $is_set = has_post_thumbnail($post_id)
+                && false !== wp_get_attachment_image_src(get_post_thumbnail_id($post_id));
+        }
+    }
+
+    // Only the 'isNotSet' rule inverts the result. / 'isNotSet' のときだけ結果を反転する
+    $rule = $values['postFieldRule'] ?? 'isSet';
+    return 'isNotSet' === $rule ? ! $is_set : $is_set;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { __, _x } from '@wordpress/i18n';
+import { __, _x, sprintf } from '@wordpress/i18n';
 import { registerBlockType } from '@wordpress/blocks';
 import {
 	useBlockProps,
@@ -37,6 +37,8 @@ import {
 	sortLanguages,
 	MOBILE_DEVICE_OPTIONS,
 	normalizeMobileDeviceValue,
+	POST_FIELD_OPTIONS,
+	POST_FIELD_RULES,
 } from './constants';
 
 // グローバル変数の宣言
@@ -665,6 +667,8 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 						// （他の条件タイプと揃えることで、切り替え直後に
 						// 値が空になり選択肢が意図せず変わって見える不具合を防ぐ）
 						newValues = { showOnlyMobileDevice: 'none' };
+					} else if ( updates.type === 'postField' ) {
+						newValues = { postField: 'none' };
 					} else {
 						newValues = {};
 					}
@@ -1045,6 +1049,43 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 									/>
 								) }
 							</>
+						) }
+					</>
+				),
+				postField: () => (
+					<>
+						<SelectControl
+							label={ __( 'Field', 'vk-dynamic-if-block' ) }
+							value={ values.postField || 'none' }
+							options={ POST_FIELD_OPTIONS }
+							onChange={ ( value ) =>
+								updateValue( 'postField', value )
+							}
+							help={
+								values.postField === 'excerpt'
+									? `${ __(
+											'Only an excerpt entered in the Excerpt field counts.',
+											'vk-dynamic-if-block'
+									  ) } ${ __(
+											'Text generated automatically from the content does not count.',
+											'vk-dynamic-if-block'
+									  ) }`
+									: undefined
+							}
+							__next40pxDefaultSize={ true }
+							__nextHasNoMarginBottom={ true }
+						/>
+						{ values.postField && values.postField !== 'none' && (
+							<SelectControl
+								label={ __( 'Rule', 'vk-dynamic-if-block' ) }
+								value={ values.postFieldRule || 'isSet' }
+								options={ POST_FIELD_RULES }
+								onChange={ ( value ) =>
+									updateValue( 'postFieldRule', value )
+								}
+								__next40pxDefaultSize={ true }
+								__nextHasNoMarginBottom={ true }
+							/>
 						) }
 					</>
 				),
@@ -1458,6 +1499,35 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 									'postAuthor'
 								),
 							customField: () => values.customFieldName || null,
+							postField: () => {
+								// No summary for 'none' (No restriction) and unknown fields.
+								// 'none'（指定なし）と未知の項目は要約を出さない
+								const fieldLabel = POST_FIELD_OPTIONS.find(
+									( option ) =>
+										option.value !== 'none' &&
+										option.value === values.postField
+								)?.label;
+								if ( ! fieldLabel ) {
+									return null;
+								}
+								return values.postFieldRule === 'isNotSet'
+									? sprintf(
+											/* translators: %s: Name of the post field, such as Excerpt. */
+											__(
+												'%s is not set',
+												'vk-dynamic-if-block'
+											),
+											fieldLabel
+									  )
+									: sprintf(
+											/* translators: %s: Name of the post field, such as Excerpt. */
+											__(
+												'%s is set',
+												'vk-dynamic-if-block'
+											),
+											fieldLabel
+									  );
+							},
 							period: () =>
 								values.periodDisplaySetting &&
 								values.periodDisplaySetting !== 'none'

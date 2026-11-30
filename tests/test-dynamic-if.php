@@ -352,6 +352,74 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
         // 本来失敗するべきケースが誤って成功するため
         $login_user_id = self::factory()->user->create();
 
+        // Pages used by the 'postField' cases. Dedicated pages are created here so that the cases
+        // do not depend on the excerpt, the featured image or the post meta left by other cases.
+        // The excerpt is passed explicitly because the post factory generates one when omitted.
+        // 'postField' のケースで使う固定ページ。他のケースが残す抜粋・アイキャッチ画像・投稿メタに
+        // 左右されないよう、専用の固定ページをここで作成する。
+        // 投稿のファクトリーは抜粋を省略すると自動で作るため、抜粋は明示的に渡す
+        $post_field_posts = array(
+            // Excerpt entered. / 抜粋あり
+            'excerpt'            => self::factory()->post->create(
+                array(
+                    'post_type'    => 'page',
+                    'post_title'   => 'Post Field Excerpt Page',
+                    'post_content' => 'content',
+                    'post_excerpt' => 'Manual excerpt',
+                )
+            ),
+            // Content only. Core generates an excerpt from this content, like a sitemap page.
+            // 本文のみで抜粋は空。サイトマップのページのように、コアは本文から抜粋を自動生成する
+            'content_only'       => self::factory()->post->create(
+                array(
+                    'post_type'    => 'page',
+                    'post_title'   => 'Post Field Content Only Page',
+                    'post_content' => 'Home Blog Profile Contact',
+                    'post_excerpt' => '',
+                )
+            ),
+            // Excerpt with whitespace only. / 空白だけの抜粋
+            'whitespace_excerpt' => self::factory()->post->create(
+                array(
+                    'post_type'    => 'page',
+                    'post_title'   => 'Post Field Whitespace Excerpt Page',
+                    'post_content' => 'content',
+                    'post_excerpt' => " \n\t ",
+                )
+            ),
+            // Featured image set. / アイキャッチ画像あり
+            'featured_image'     => self::factory()->post->create(
+                array(
+                    'post_type'    => 'page',
+                    'post_title'   => 'Post Field Featured Image Page',
+                    'post_content' => 'content',
+                    'post_excerpt' => '',
+                )
+            ),
+            // Featured image ID pointing to a missing attachment. / 存在しない添付を指すアイキャッチ画像 ID
+            'missing_image'      => self::factory()->post->create(
+                array(
+                    'post_type'    => 'page',
+                    'post_title'   => 'Post Field Missing Image Page',
+                    'post_content' => 'content',
+                    'post_excerpt' => '',
+                )
+            ),
+        );
+        $post_field_attachment_id = self::factory()->attachment->create_object(
+            array(
+                'file'           => 'post-field-test.jpg',
+                'post_mime_type' => 'image/jpeg',
+                'post_parent'    => $post_field_posts['featured_image'],
+            )
+        );
+        set_post_thumbnail($post_field_posts['featured_image'], $post_field_attachment_id);
+        update_post_meta($post_field_posts['missing_image'], '_thumbnail_id', 999999);
+
+        // The whitespace only excerpt must be saved as is, otherwise its case passes without checking trim().
+        // 空白だけの抜粋がそのまま保存されていないと、trim() を確かめないままケースが通ってしまうため確認する
+        $this->assertSame(" \n\t ", get_post_field('post_excerpt', $post_field_posts['whitespace_excerpt'], 'raw'));
+
         $tests = array(
         /******************************************
          * Front Page 
@@ -1069,7 +1137,413 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
         'expected'  => 'customFieldRule not set',
         ),
         /******************************************
-        * User Role 
+         * Post Field / 投稿の項目
+         *
+         * The content differs per case so that no case hits the cached result of another case.
+         * 他のケースのキャッシュ結果に当たらないよう、ケースごとに中身の文言を変えている
+*/
+        // Excerpt / 抜粋
+        array(
+        'name'      => 'Post Field excerpt is set / excerpt entered',
+        'go_to'     => get_permalink($post_field_posts['excerpt']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is set / excerpt entered',
+        'expected'  => 'Post Field excerpt is set / excerpt entered',
+        ),
+        // The page has content but no excerpt, so core displays an excerpt generated from the content.
+        // The block must not be displayed in this case.
+        // 本文はあるが抜粋は空のため、コアは本文から自動生成した抜粋を表示する。このときブロックは表示しない
+        array(
+        'name'      => 'Post Field excerpt is set / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is set / content only and empty excerpt',
+        'expected'  => '',
+        ),
+        array(
+        'name'      => 'Post Field excerpt is set / whitespace only excerpt',
+        'go_to'     => get_permalink($post_field_posts['whitespace_excerpt']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is set / whitespace only excerpt',
+        'expected'  => '',
+        ),
+        array(
+        'name'      => 'Post Field excerpt is not set / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'isNotSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is not set / content only and empty excerpt',
+        'expected'  => 'Post Field excerpt is not set / content only and empty excerpt',
+        ),
+        array(
+        'name'      => 'Post Field excerpt is not set / excerpt entered',
+        'go_to'     => get_permalink($post_field_posts['excerpt']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'isNotSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is not set / excerpt entered',
+        'expected'  => '',
+        ),
+        // An unset or unknown rule is treated as 'isSet'. / 未保存・未知のルールは 'isSet' として扱う
+        array(
+        'name'      => 'Post Field excerpt with unset rule / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField' => 'excerpt',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt with unset rule / content only and empty excerpt',
+        'expected'  => '',
+        ),
+        array(
+        'name'      => 'Post Field excerpt with unknown rule / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'unknownRule',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt with unknown rule / content only and empty excerpt',
+        'expected'  => '',
+        ),
+        // 'none', empty and unknown fields mean "no restriction", so the rule is not checked.
+        // 'none'・空・未知の項目は「条件なし」のため、ルールは見ない
+        array(
+        'name'      => 'Post Field none / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'none',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field none / content only and empty excerpt',
+        'expected'  => 'Post Field none / content only and empty excerpt',
+        ),
+        array(
+        'name'      => 'Post Field empty / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => '',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field empty / content only and empty excerpt',
+        'expected'  => 'Post Field empty / content only and empty excerpt',
+        ),
+        array(
+        'name'      => 'Post Field unknown field / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'unknownField',
+                                'postFieldRule' => 'isNotSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field unknown field / content only and empty excerpt',
+        'expected'  => 'Post Field unknown field / content only and empty excerpt',
+        ),
+        // Exclusion and Else block. / 除外指定と Else ブロック
+        array(
+        'name'      => 'Post Field excerpt is set with exclusion / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'exclusion'  => true,
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is set with exclusion / content only and empty excerpt',
+        'expected'  => 'Post Field excerpt is set with exclusion / content only and empty excerpt',
+        ),
+        array(
+        'name'      => 'Post Field excerpt is set with else block / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt else block main<div class="wp-block-vk-blocks-dynamic-if-else"><div class="wp-block-vk-blocks-dynamic-if-else__content">Post Field excerpt else block content</div></div>',
+        'expected'  => '<div class="wp-block-vk-blocks-dynamic-if-else"><div class="wp-block-vk-blocks-dynamic-if-else__content">Post Field excerpt else block content</div></div>',
+        ),
+        // Featured image / アイキャッチ画像
+        array(
+        'name'      => 'Post Field featured image is set / featured image set',
+        'go_to'     => get_permalink($post_field_posts['featured_image']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'featuredImage',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field featured image is set / featured image set',
+        'expected'  => 'Post Field featured image is set / featured image set',
+        ),
+        array(
+        'name'      => 'Post Field featured image is set / no featured image',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'featuredImage',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field featured image is set / no featured image',
+        'expected'  => '',
+        ),
+        array(
+        'name'      => 'Post Field featured image is set / featured image ID of a missing attachment',
+        'go_to'     => get_permalink($post_field_posts['missing_image']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'featuredImage',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field featured image is set / featured image ID of a missing attachment',
+        'expected'  => '',
+        ),
+        array(
+        'name'      => 'Post Field featured image is not set / no featured image',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'featuredImage',
+                                'postFieldRule' => 'isNotSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field featured image is not set / no featured image',
+        'expected'  => 'Post Field featured image is not set / no featured image',
+        ),
+        // Pages without a current post are treated as "not set".
+        // 表示中の投稿が無いページは「設定されていない」として扱う
+        array(
+        'name'      => 'Post Field excerpt is set / 404 page',
+        'go_to'     => home_url() . '/?cat=999999',
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is set / 404 page',
+        'expected'  => '',
+        ),
+        array(
+        'name'      => 'Post Field excerpt is not set / 404 page',
+        'go_to'     => home_url() . '/?cat=999999',
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'isNotSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is not set / 404 page',
+        'expected'  => 'Post Field excerpt is not set / 404 page',
+        ),
+        array(
+        'name'      => 'Post Field featured image is set / search results with no hits',
+        'go_to'     => home_url() . '/?s=post-field-no-such-keyword',
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'featuredImage',
+                                'postFieldRule' => 'isSet',
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field featured image is set / search results with no hits',
+        'expected'  => '',
+        ),
+        // Condition list saved by the editor (a group holding the conditions).
+        // エディタが保存する形の条件（条件を持つグループ）
+        array(
+        'name'      => 'Post Field excerpt is set in a condition group / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'conditions' => array(
+                        array(
+                            'conditions' => array(
+                                array(
+                                    'type'   => 'postField',
+                                    'values' => array(
+                                        'postField'     => 'excerpt',
+                                        'postFieldRule' => 'isSet',
+                                    ),
+                                ),
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is set in a condition group / content only and empty excerpt',
+        'expected'  => '',
+        ),
+        // The 'groups' attribute. / 'groups' 属性
+        array(
+        'name'      => 'Post Field excerpt is set in groups / excerpt entered',
+        'go_to'     => get_permalink($post_field_posts['excerpt']),
+        'attribute' => array(
+                    'groups' => array(
+                        array(
+                            'conditions' => array(
+                                array(
+                                    'type'   => 'postField',
+                                    'values' => array(
+                                        'postField'     => 'excerpt',
+                                        'postFieldRule' => 'isSet',
+                                    ),
+                                ),
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is set in groups / excerpt entered',
+        'expected'  => 'Post Field excerpt is set in groups / excerpt entered',
+        ),
+        array(
+        'name'      => 'Post Field excerpt is set in groups / content only and empty excerpt',
+        'go_to'     => get_permalink($post_field_posts['content_only']),
+        'attribute' => array(
+                    'groups' => array(
+                        array(
+                            'conditions' => array(
+                                array(
+                                    'type'   => 'postField',
+                                    'values' => array(
+                                        'postField'     => 'excerpt',
+                                        'postFieldRule' => 'isSet',
+                                    ),
+                                ),
+                            ),
+                        ),
+        ),
+        ),
+        'content'   => 'Post Field excerpt is set in groups / content only and empty excerpt',
+        'expected'  => '',
+        ),
+        /******************************************
+        * User Role
 */
         array(
         'name'      => 'Page viewable by administrator and editor',
@@ -2863,6 +3337,21 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'pageType',
                             'values' => array( 'ifPageType' => 'is_single' ),
+                        ),
+                    ),
+                ),
+                'expected'            => false,
+            ),
+            array(
+                'test_condition_name' => 'conditions が投稿の項目のみの場合 => false',
+                'attributes'          => array(
+                    'conditions' => array(
+                        array(
+                            'type'   => 'postField',
+                            'values' => array(
+                                'postField'     => 'excerpt',
+                                'postFieldRule' => 'isSet',
+                            ),
                         ),
                     ),
                 ),
