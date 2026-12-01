@@ -241,18 +241,29 @@ export const BLOCK_CONFIG = {
  * Only a constrained layout of the parent is handed over, so that the editor applies the
  * full / wide alignment of the inner blocks as on the front end. Other layouts return
  * undefined. Flex and grid are not handed over, because the wrapper in the editor does not
- * lay out the inner blocks in a row or a grid.
+ * lay out the inner blocks in a row or a grid. A parent that puts its content on the left
+ * or right is not handed over either, because themes widen a full width block from the
+ * center of its container, and the block would be shifted to one side.
  *
  * エディターで中のブロックに渡すレイアウトを返す。
  * 親のレイアウトが constrained（コンテンツ幅を使う）のときだけ引き継ぎ、
  * 中のブロックの全幅・幅広の配置がフロントと同じくエディターでも効くようにする。それ以外は undefined を返す。
  * flex・grid を引き継がないのは、エディターの外枠が中のブロックを横並びやグリッドに並べないため。
+ * 中身を左寄せ・右寄せにする親も引き継がない。テーマは全幅ブロックを入れ物の中央を基準に
+ * 広げるため、外枠が片側に寄っていると全幅ブロックも片側にずれるため。
  *
  * @param {Object|undefined} parentLayout Layout of the container that holds the block. / ブロックが置かれている入れ物のレイアウト。
  * @return {Object|undefined} Layout for the inner blocks. / 中のブロックに渡すレイアウト。
  */
-export const getInnerBlocksLayout = ( parentLayout ) =>
-	parentLayout?.type === 'constrained' ? parentLayout : undefined;
+export const getInnerBlocksLayout = ( parentLayout ) => {
+	if ( parentLayout?.type !== 'constrained' ) {
+		return undefined;
+	}
+	if ( [ 'left', 'right' ].includes( parentLayout.justifyContent ) ) {
+		return undefined;
+	}
+	return parentLayout;
+};
 
 // 移行ルール定義
 export const createMigrationRules = ( attributes ) => [

@@ -225,13 +225,16 @@ $text-light: #666;
 // On the front end the Dynamic If block outputs no wrapper, so a full / wide
 // inner block is as wide as one placed outside. In the editor the wrapper is
 // narrowed to the content width, so the inner block (also inside the Else
-// block) is widened from the center of the wrapper. The wrapper is centered
-// only right under the post content or a full width block, so other places
-// are left as they are.
+// block) is widened from the center of the wrapper.
+// This is limited to the iframe editor, because 100vw is the width of the
+// editor area only there. It is also limited to right under the post content
+// or a full width block, because only there the wrapper is centered. Other
+// places are left as they are.
 // フロントでは Dynamic If ブロックは外枠を出さないため、中の全幅・幅広ブロックは
 // 外に置いたときと同じ幅になる。エディターでは外枠がコンテンツ幅に絞られるため、
 // 中のブロック（Else ブロックの中も含む）を外枠の中央を基準に広げる。
-// 外枠が中央にあるのは投稿本文か全幅のブロックの直下に置いたときだけなので、
+// iframe のエディターに限るのは、100vw が編集領域の幅になるのはその中だけのため。
+// 投稿本文か全幅のブロックの直下に限るのは、外枠が中央にあるのはそこだけのため。
 // それ以外の場所は今までどおりにする。
 
 // Inner block list of this block and of the Else block in the editor.
@@ -240,6 +243,13 @@ $vkdif-list: "> .block-editor-inner-blocks > .block-editor-block-list__layout";
 $vkdif-if: ".wp-block-vk-blocks-dynamic-if #{$vkdif-list}";
 $vkdif-else-content: ".vk-dynamic-if-else-block__content";
 $vkdif-else: ".vk-dynamic-if-else-block > #{$vkdif-else-content} #{$vkdif-list}";
+
+// Post content or a full width block. A parent that puts its content on the
+// left or right gives no full / wide alignment to the inner blocks (see
+// getInnerBlocksLayout() in constants.js), so it is not matched here.
+// 投稿本文、または全幅のブロック。中身を左寄せ・右寄せにする親の下では、中の
+// ブロックに全幅・幅広の配置が付かない（constants.js の getInnerBlocksLayout()）
+// ため、ここでは当たらない。
 $vkdif-top: ":is(.is-root-container, .alignfull)";
 
 // Width of the post content area and of a wide block in it.
@@ -253,27 +263,44 @@ $vkdif-pad-r: var(--wp--style--root--padding-right, 0px);
 $vkdif-post-area: calc(100vw - #{$vkdif-pad-l} - #{$vkdif-pad-r});
 $vkdif-wide: var(--wp--style--global--wide-size, 100vw);
 
-// Nested up to three levels. Deeper nesting keeps the previous look.
-// 入れ子は3段まで。それより深い場合は今までの表示のまま。
-:where(#{$vkdif-top} > #{$vkdif-if}),
-:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-if}),
-:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-else}),
-:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-if} > #{$vkdif-if}),
-:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-if} > #{$vkdif-else}),
-:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-else} > #{$vkdif-if}) {
+.block-editor-iframe__body {
 
-	// [data-align] is the alignment wrapper used by classic themes.
-	// [data-align] はクラシックテーマで使われる配置用の外枠。
-	> :is(.alignfull, [data-align="full"]) {
-		max-width: none;
-		margin-left: calc(50% - 50vw);
-		margin-right: calc(50% - 50vw);
-	}
+	// Nested up to three levels. Deeper nesting keeps the previous look.
+	// 入れ子は3段まで。それより深い場合は今までの表示のまま。
+	:where(#{$vkdif-top} > #{$vkdif-if}),
+	:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-if}),
+	:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-else}),
+	:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-if} > #{$vkdif-if}),
+	:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-if} > #{$vkdif-else}),
+	:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-else} > #{$vkdif-if}) {
 
-	> .alignwide {
-		--vkdif-wide-size: min(#{$vkdif-wide}, #{$vkdif-post-area});
-		max-width: none;
-		margin-left: calc((100% - var(--vkdif-wide-size)) / 2);
-		margin-right: calc((100% - var(--vkdif-wide-size)) / 2);
+		// .wp-block[data-align] is the alignment wrapper of themes without
+		// layout support. This selector (0,3,0) has to win over margin: auto
+		// of the editor style for themes without theme.json (0,2,0).
+		// .wp-block[data-align] はレイアウトに対応しないテーマの配置用の外枠。
+		// このセレクタ（0,3,0）で、theme.json の無いテーマ向けのエディターの
+		// margin: auto（0,2,0）に勝たせる。
+		> .alignfull,
+		> .wp-block[data-align="full"] {
+			margin-left: calc(50% - 50vw);
+			margin-right: calc(50% - 50vw);
+		}
+
+		> .alignwide {
+			--vkdif-wide-size: min(#{$vkdif-wide}, #{$vkdif-post-area});
+			margin-left: calc((100% - var(--vkdif-wide-size)) / 2);
+			margin-right: calc((100% - var(--vkdif-wide-size)) / 2);
+		}
+
+		// The width comes from the theme, so the box is centered by its own
+		// width. A wide box is not narrower than the wrapper, so its margins
+		// are 0 and the box starts from the left edge.
+		// 幅はテーマが決めるため、箱自身の幅を基準に中央へ置く。幅広の箱は外枠より
+		// 狭くならないので左右の margin は 0 になり、箱は左端から始まる。
+		> .wp-block[data-align="wide"] {
+			position: relative;
+			left: 50%;
+			translate: -50% 0;
+		}
 	}
 }
