@@ -216,3 +216,64 @@ $text-light: #666;
 .wp-block-vk-blocks-dynamic-if-else .vk-dynamic-if-else-block__label {
 	background-color: $primary-color;
 }
+
+// =============================================================================
+// Full / wide aligned inner blocks
+// 中の全幅・幅広ブロック
+// =============================================================================
+
+// On the front end the Dynamic If block outputs no wrapper, so a full / wide
+// inner block is as wide as one placed outside. In the editor the wrapper is
+// narrowed to the content width, so the inner block (also inside the Else
+// block) is widened from the center of the wrapper. The wrapper is centered
+// only right under the post content or a full width block, so other places
+// are left as they are.
+// フロントでは Dynamic If ブロックは外枠を出さないため、中の全幅・幅広ブロックは
+// 外に置いたときと同じ幅になる。エディターでは外枠がコンテンツ幅に絞られるため、
+// 中のブロック（Else ブロックの中も含む）を外枠の中央を基準に広げる。
+// 外枠が中央にあるのは投稿本文か全幅のブロックの直下に置いたときだけなので、
+// それ以外の場所は今までどおりにする。
+
+// Inner block list of this block and of the Else block in the editor.
+// エディターでの、このブロックと Else ブロックの中のブロックの並び。
+$vkdif-list: "> .block-editor-inner-blocks > .block-editor-block-list__layout";
+$vkdif-if: ".wp-block-vk-blocks-dynamic-if #{$vkdif-list}";
+$vkdif-else-content: ".vk-dynamic-if-else-block__content";
+$vkdif-else: ".vk-dynamic-if-else-block > #{$vkdif-else-content} #{$vkdif-list}";
+$vkdif-top: ":is(.is-root-container, .alignfull)";
+
+// Width of the post content area and of a wide block in it.
+// The fallback 0 keeps its unit, because a unitless 0 is invalid in calc().
+// 投稿本文の領域の幅と、その中の幅広ブロックの幅。
+// calc() の中では単位のない 0 は無効なため、代わりの値の 0 には単位を付ける。
+// stylelint-disable length-zero-no-unit
+$vkdif-pad-l: var(--wp--style--root--padding-left, 0px);
+$vkdif-pad-r: var(--wp--style--root--padding-right, 0px);
+// stylelint-enable length-zero-no-unit
+$vkdif-post-area: calc(100vw - #{$vkdif-pad-l} - #{$vkdif-pad-r});
+$vkdif-wide: var(--wp--style--global--wide-size, 100vw);
+
+// Nested up to three levels. Deeper nesting keeps the previous look.
+// 入れ子は3段まで。それより深い場合は今までの表示のまま。
+:where(#{$vkdif-top} > #{$vkdif-if}),
+:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-if}),
+:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-else}),
+:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-if} > #{$vkdif-if}),
+:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-if} > #{$vkdif-else}),
+:where(#{$vkdif-top} > #{$vkdif-if} > #{$vkdif-else} > #{$vkdif-if}) {
+
+	// [data-align] is the alignment wrapper used by classic themes.
+	// [data-align] はクラシックテーマで使われる配置用の外枠。
+	> :is(.alignfull, [data-align="full"]) {
+		max-width: none;
+		margin-left: calc(50% - 50vw);
+		margin-right: calc(50% - 50vw);
+	}
+
+	> .alignwide {
+		--vkdif-wide-size: min(#{$vkdif-wide}, #{$vkdif-post-area});
+		max-width: none;
+		margin-left: calc((100% - var(--vkdif-wide-size)) / 2);
+		margin-right: calc((100% - var(--vkdif-wide-size)) / 2);
+	}
+}
