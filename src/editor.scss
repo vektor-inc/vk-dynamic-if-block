@@ -228,13 +228,15 @@ $text-light: #666;
 // block) is widened from the center of the wrapper.
 // This is limited to the iframe editor, because 100vw is the width of the
 // editor area only there. It is also limited to right under the post content
-// or a full width block, because only there the wrapper is centered. Other
-// places are left as they are.
+// or a full width block that centers the wrapper (see $vkdif-top), because the
+// block is widened from the center of the wrapper. Other places are left as
+// they are.
 // フロントでは Dynamic If ブロックは外枠を出さないため、中の全幅・幅広ブロックは
 // 外に置いたときと同じ幅になる。エディターでは外枠がコンテンツ幅に絞られるため、
 // 中のブロック（Else ブロックの中も含む）を外枠の中央を基準に広げる。
 // iframe のエディターに限るのは、100vw が編集領域の幅になるのはその中だけのため。
-// 投稿本文か全幅のブロックの直下に限るのは、外枠が中央にあるのはそこだけのため。
+// 投稿本文か、外枠を中央に置く全幅のブロックの直下に限る（$vkdif-top）のは、
+// 外枠の中央を基準に広げるため。
 // それ以外の場所は今までどおりにする。
 
 // Inner block list of this block and of the Else block in the editor.
@@ -244,13 +246,21 @@ $vkdif-if: ".wp-block-vk-blocks-dynamic-if #{$vkdif-list}";
 $vkdif-else-content: ".vk-dynamic-if-else-block__content";
 $vkdif-else: ".vk-dynamic-if-else-block > #{$vkdif-else-content} #{$vkdif-list}";
 
-// Post content or a full width block. A parent that puts its content on the
-// left or right gives no full / wide alignment to the inner blocks (see
-// getInnerBlocksLayout() in constants.js), so it is not matched here.
-// 投稿本文、または全幅のブロック。中身を左寄せ・右寄せにする親の下では、中の
-// ブロックに全幅・幅広の配置が付かない（constants.js の getInnerBlocksLayout()）
-// ため、ここでは当たらない。
-$vkdif-top: ":is(.is-root-container, .alignfull)";
+// Post content or a full width block. A parent that does not center the
+// wrapper (content on the left or right, a row, a stack or a grid) is excluded
+// by its class. Classic themes with theme.json give the full / wide class to
+// the inner blocks even there, so this check is needed. In block themes,
+// getInnerBlocksLayout() in constants.js also gives no full / wide class
+// there (for the left or right, to avoid the !important rules of the theme
+// itself, such as X-T9).
+// 投稿本文、または全幅のブロック。外枠を中央に置かない親（中身の左寄せ・右寄せ、
+// 横並び・縦積み・グリッド）は、このクラスで外す。theme.json のあるクラシック
+// テーマでは、そこでも中のブロックに全幅・幅広のクラスが付くため、この判定が要る。
+// ブロックテーマでは、constants.js の getInnerBlocksLayout() で全幅・幅広の
+// クラス自体も付けない（左寄せ・右寄せは、X-T9 などテーマ自身の !important の
+// 規則を避けるため）。
+$vkdif-not-centered: ".is-content-justification-left, .is-content-justification-right, .is-layout-flex, .is-layout-grid";
+$vkdif-top: ":is(.is-root-container, .alignfull):not(#{$vkdif-not-centered})";
 
 // Width of the post content area and of a wide block in it.
 // The fallback 0 keeps its unit, because a unitless 0 is invalid in calc().
