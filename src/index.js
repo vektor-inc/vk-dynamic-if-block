@@ -42,6 +42,51 @@ import {
 // グローバル変数の宣言
 /* global vkDynamicIfBlockLocalizeData */
 
+/**
+ * Whether the block editor reads the inner blocks template from the block type settings.
+ * The value is judged in PHP and passed through wp_localize_script(), which turns a top-level
+ * boolean into a string ("1" for true, "" for false). Only "1" (or a raw true) counts as supported.
+ * Any other value, including a missing key, is treated as unsupported so that the child blocks
+ * keep being placed in the legacy way.
+ *
+ * ブロックエディタが子ブロックの初期配置（template）をブロックの設定から読むかどうか。
+ * PHP で判定して wp_localize_script() で渡しており、最上位の真偽値は文字列（true は "1"、false は ""）になる。
+ * "1"（または変換されていない true）だけを対応とみなす。
+ * キーが無い場合を含めそれ以外の値は未対応として扱い、今までの書き方で子ブロックを並べる。
+ */
+const isBlockTypeTemplateSupported = ( () => {
+	if ( typeof vkDynamicIfBlockLocalizeData === 'undefined' ) {
+		return false;
+	}
+	const value = vkDynamicIfBlockLocalizeData?.isBlockTypeTemplateSupported;
+	return value === '1' || value === true;
+} )();
+
+/**
+ * Block type settings that declare the inner blocks template.
+ * Empty on older editors, which keep receiving the template through the InnerBlocks prop.
+ *
+ * 子ブロックの初期配置をブロックの設定で宣言する部分。
+ * 対応していないエディタでは空にし、今までどおり InnerBlocks に渡す。
+ */
+const innerBlocksTemplateSettings = isBlockTypeTemplateSupported
+	? { template: BLOCK_CONFIG.defaultTemplate }
+	: {};
+
+/**
+ * Template passed to the InnerBlocks prop.
+ * Keep it undefined (not null or []) on editors that read the block type settings, because any
+ * other value counts as a template given by the caller: the deprecation warning stays and the
+ * block type setting is not used.
+ *
+ * InnerBlocks に渡す初期配置。
+ * ブロックの設定を読むエディタでは undefined にすること（null や [] にしない）。
+ * それ以外の値は呼び出し側の指定として扱われ、非推奨の警告が残るうえ、ブロックの設定が使われないため。
+ */
+const innerBlocksTemplateProp = isBlockTypeTemplateSupported
+	? undefined
+	: BLOCK_CONFIG.defaultTemplate;
+
 registerBlockType( 'vk-blocks/dynamic-if', {
 	apiVersion: 3,
 	title: __( 'Dynamic If', 'vk-dynamic-if-block' ),
@@ -135,6 +180,7 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 		html: false,
 		innerBlocks: true,
 	},
+	...innerBlocksTemplateSettings,
 	edit: function Edit( { attributes, setAttributes } ) {
 		const { conditions, conditionOperator, exclusion } = attributes;
 
@@ -1817,7 +1863,7 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 							__( 'No conditions set', 'vk-dynamic-if-block' ) }
 					</span>
 				</div>
-				<InnerBlocks template={ BLOCK_CONFIG.defaultTemplate } />
+				<InnerBlocks template={ innerBlocksTemplateProp } />
 			</div>
 		);
 	},
@@ -1840,6 +1886,7 @@ registerBlockType( 'vk-blocks/dynamic-if-else', {
 		html: false,
 		innerBlocks: true,
 	},
+	...innerBlocksTemplateSettings,
 	deprecated: [
 		{
 			// v1.4.1以前のバージョン（ラベル付き）
@@ -1876,7 +1923,7 @@ registerBlockType( 'vk-blocks/dynamic-if-else', {
 				</div>
 				<div className="vk-dynamic-if-else-block__content">
 					<InnerBlocks
-						template={ [ [ 'core/paragraph', {} ] ] }
+						template={ innerBlocksTemplateProp }
 						renderAppender={ () => null }
 					/>
 				</div>
