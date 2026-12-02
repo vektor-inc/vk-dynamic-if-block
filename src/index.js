@@ -38,7 +38,6 @@ import {
 	MOBILE_DEVICE_OPTIONS,
 	normalizeMobileDeviceValue,
 	POST_FIELD_OPTIONS,
-	POST_FIELD_RULES,
 	getInnerBlocksLayout,
 } from './constants';
 
@@ -1104,38 +1103,24 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 					</>
 				),
 				postField: () => (
-					<>
-						<SelectControl
-							label={ __( 'Field', 'vk-dynamic-if-block' ) }
-							value={ values.postField || 'none' }
-							options={ POST_FIELD_OPTIONS }
-							onChange={ ( value ) =>
-								updateValue( 'postField', value )
-							}
-							help={
-								values.postField === 'excerpt'
-									? __(
-											'Only an excerpt entered in the Excerpt field counts, not text generated automatically from the content.',
-											'vk-dynamic-if-block'
-									  )
-									: undefined
-							}
-							__next40pxDefaultSize={ true }
-							__nextHasNoMarginBottom={ true }
-						/>
-						{ values.postField && values.postField !== 'none' && (
-							<SelectControl
-								label={ __( 'Rule', 'vk-dynamic-if-block' ) }
-								value={ values.postFieldRule || 'isSet' }
-								options={ POST_FIELD_RULES }
-								onChange={ ( value ) =>
-									updateValue( 'postFieldRule', value )
-								}
-								__next40pxDefaultSize={ true }
-								__nextHasNoMarginBottom={ true }
-							/>
-						) }
-					</>
+					<SelectControl
+						label={ __( 'Field', 'vk-dynamic-if-block' ) }
+						value={ values.postField || 'none' }
+						options={ POST_FIELD_OPTIONS }
+						onChange={ ( value ) =>
+							updateValue( 'postField', value )
+						}
+						help={
+							values.postField === 'excerpt'
+								? __(
+										'Only an excerpt entered in the Excerpt field counts, not text generated automatically from the content.',
+										'vk-dynamic-if-block'
+								  )
+								: undefined
+						}
+						__next40pxDefaultSize={ true }
+						__nextHasNoMarginBottom={ true }
+					/>
 				),
 				period: () => (
 					<>
@@ -1558,23 +1543,11 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 								if ( ! fieldLabel ) {
 									return null;
 								}
-								return values.postFieldRule === 'isNotSet'
-									? sprintf(
-											/* translators: %s: Name of the post field, such as Excerpt. */
-											__(
-												'%s is not set',
-												'vk-dynamic-if-block'
-											),
-											fieldLabel
-									  )
-									: sprintf(
-											/* translators: %s: Name of the post field, such as Excerpt. */
-											__(
-												'%s is set',
-												'vk-dynamic-if-block'
-											),
-											fieldLabel
-									  );
+								return sprintf(
+									/* translators: %s: Name of the post field, such as Excerpt. */
+									__( '%s is set', 'vk-dynamic-if-block' ),
+									fieldLabel
+								);
 							},
 							period: () =>
 								values.periodDisplaySetting &&

@@ -879,15 +879,12 @@ function vk_dynamic_if_block_check_custom_field($values)
  * Check post field condition.
  *
  * Judges whether a field of the current post (the excerpt or the featured image) is set.
- * When the field is 'none', empty or unknown, the condition means "no restriction" and
- * the rule is not checked. A page without a current post (404, search results with no
- * hits, etc.) is treated as "not set". Any rule other than 'isNotSet' (including an
- * unset or unknown value) is treated as 'isSet'.
+ * When the field is 'none', empty or unknown, the condition means "no restriction".
+ * A page without a current post (404, search results with no hits, etc.) is treated as "not set".
  *
  * 表示中の投稿の項目（抜粋・アイキャッチ画像）が設定されているかを判定する。
- * 項目が 'none'・空・未知の値のときは「条件なし」とし、ルールは見ない。
+ * 項目が 'none'・空・未知の値のときは「条件なし」とする。
  * 表示中の投稿が無いページ（404・検索結果0件など）は「設定されていない」として扱う。
- * ルールは 'isNotSet' 以外（未保存・未知の値を含む）を 'isSet' として扱う。
  *
  * @param array $values Condition values. / 条件の値。
  *
@@ -922,9 +919,7 @@ function vk_dynamic_if_block_check_post_field($values)
         }
     }
 
-    // Only the 'isNotSet' rule inverts the result. / 'isNotSet' のときだけ結果を反転する
-    $rule = $values['postFieldRule'] ?? 'isSet';
-    return 'isNotSet' === $rule ? ! $is_set : $is_set;
+    return $is_set;
 }
 
 /**

@@ -1151,8 +1151,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'excerpt',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'excerpt',
                             ),
                         ),
         ),
@@ -1171,8 +1170,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'excerpt',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'excerpt',
                             ),
                         ),
         ),
@@ -1188,8 +1186,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'excerpt',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'excerpt',
                             ),
                         ),
         ),
@@ -1197,25 +1194,10 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
         'content'   => 'Post Field excerpt is set / whitespace only excerpt',
         'expected'  => '',
         ),
+        // A saved postFieldRule is ignored, so the condition stays "is set".
+        // 保存済みの postFieldRule は無視し、判定は「設定されている」のままにする
         array(
-        'name'      => 'Post Field excerpt is not set / content only and empty excerpt',
-        'go_to'     => get_permalink($post_field_posts['content_only']),
-        'attribute' => array(
-                    'conditions' => array(
-                        array(
-                            'type'   => 'postField',
-                            'values' => array(
-                                'postField'     => 'excerpt',
-                                'postFieldRule' => 'isNotSet',
-                            ),
-                        ),
-        ),
-        ),
-        'content'   => 'Post Field excerpt is not set / content only and empty excerpt',
-        'expected'  => 'Post Field excerpt is not set / content only and empty excerpt',
-        ),
-        array(
-        'name'      => 'Post Field excerpt is not set / excerpt entered',
+        'name'      => 'Post Field excerpt with saved postFieldRule isNotSet / excerpt entered',
         'go_to'     => get_permalink($post_field_posts['excerpt']),
         'attribute' => array(
                     'conditions' => array(
@@ -1228,45 +1210,11 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         ),
         ),
         ),
-        'content'   => 'Post Field excerpt is not set / excerpt entered',
-        'expected'  => '',
+        'content'   => 'Post Field excerpt with saved postFieldRule isNotSet / excerpt entered',
+        'expected'  => 'Post Field excerpt with saved postFieldRule isNotSet / excerpt entered',
         ),
-        // An unset or unknown rule is treated as 'isSet'. / 未保存・未知のルールは 'isSet' として扱う
-        array(
-        'name'      => 'Post Field excerpt with unset rule / content only and empty excerpt',
-        'go_to'     => get_permalink($post_field_posts['content_only']),
-        'attribute' => array(
-                    'conditions' => array(
-                        array(
-                            'type'   => 'postField',
-                            'values' => array(
-                                'postField' => 'excerpt',
-                            ),
-                        ),
-        ),
-        ),
-        'content'   => 'Post Field excerpt with unset rule / content only and empty excerpt',
-        'expected'  => '',
-        ),
-        array(
-        'name'      => 'Post Field excerpt with unknown rule / content only and empty excerpt',
-        'go_to'     => get_permalink($post_field_posts['content_only']),
-        'attribute' => array(
-                    'conditions' => array(
-                        array(
-                            'type'   => 'postField',
-                            'values' => array(
-                                'postField'     => 'excerpt',
-                                'postFieldRule' => 'unknownRule',
-                            ),
-                        ),
-        ),
-        ),
-        'content'   => 'Post Field excerpt with unknown rule / content only and empty excerpt',
-        'expected'  => '',
-        ),
-        // 'none', empty and unknown fields mean "no restriction", so the rule is not checked.
-        // 'none'・空・未知の項目は「条件なし」のため、ルールは見ない
+        // 'none', empty and unknown fields mean "no restriction".
+        // 'none'・空・未知の項目は「条件なし」として扱う
         array(
         'name'      => 'Post Field none / content only and empty excerpt',
         'go_to'     => get_permalink($post_field_posts['content_only']),
@@ -1275,8 +1223,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'none',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'none',
                             ),
                         ),
         ),
@@ -1292,8 +1239,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => '',
-                                'postFieldRule' => 'isSet',
+                                'postField' => '',
                             ),
                         ),
         ),
@@ -1309,8 +1255,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'unknownField',
-                                'postFieldRule' => 'isNotSet',
+                                'postField' => 'unknownField',
                             ),
                         ),
         ),
@@ -1328,8 +1273,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'excerpt',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'excerpt',
                             ),
                         ),
         ),
@@ -1345,8 +1289,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'excerpt',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'excerpt',
                             ),
                         ),
         ),
@@ -1363,8 +1306,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'featuredImage',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'featuredImage',
                             ),
                         ),
         ),
@@ -1380,8 +1322,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'featuredImage',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'featuredImage',
                             ),
                         ),
         ),
@@ -1397,31 +1338,13 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'featuredImage',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'featuredImage',
                             ),
                         ),
         ),
         ),
         'content'   => 'Post Field featured image is set / featured image ID of a missing attachment',
         'expected'  => '',
-        ),
-        array(
-        'name'      => 'Post Field featured image is not set / no featured image',
-        'go_to'     => get_permalink($post_field_posts['content_only']),
-        'attribute' => array(
-                    'conditions' => array(
-                        array(
-                            'type'   => 'postField',
-                            'values' => array(
-                                'postField'     => 'featuredImage',
-                                'postFieldRule' => 'isNotSet',
-                            ),
-                        ),
-        ),
-        ),
-        'content'   => 'Post Field featured image is not set / no featured image',
-        'expected'  => 'Post Field featured image is not set / no featured image',
         ),
         // Pages without a current post are treated as "not set".
         // 表示中の投稿が無いページは「設定されていない」として扱う
@@ -1433,31 +1356,13 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'excerpt',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'excerpt',
                             ),
                         ),
         ),
         ),
         'content'   => 'Post Field excerpt is set / 404 page',
         'expected'  => '',
-        ),
-        array(
-        'name'      => 'Post Field excerpt is not set / 404 page',
-        'go_to'     => home_url() . '/?cat=999999',
-        'attribute' => array(
-                    'conditions' => array(
-                        array(
-                            'type'   => 'postField',
-                            'values' => array(
-                                'postField'     => 'excerpt',
-                                'postFieldRule' => 'isNotSet',
-                            ),
-                        ),
-        ),
-        ),
-        'content'   => 'Post Field excerpt is not set / 404 page',
-        'expected'  => 'Post Field excerpt is not set / 404 page',
         ),
         array(
         'name'      => 'Post Field featured image is set / search results with no hits',
@@ -1467,8 +1372,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'featuredImage',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'featuredImage',
                             ),
                         ),
         ),
@@ -1488,8 +1392,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                                 array(
                                     'type'   => 'postField',
                                     'values' => array(
-                                        'postField'     => 'excerpt',
-                                        'postFieldRule' => 'isSet',
+                                        'postField' => 'excerpt',
                                     ),
                                 ),
                             ),
@@ -1510,8 +1413,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                                 array(
                                     'type'   => 'postField',
                                     'values' => array(
-                                        'postField'     => 'excerpt',
-                                        'postFieldRule' => 'isSet',
+                                        'postField' => 'excerpt',
                                     ),
                                 ),
                             ),
@@ -1531,8 +1433,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                                 array(
                                     'type'   => 'postField',
                                     'values' => array(
-                                        'postField'     => 'excerpt',
-                                        'postFieldRule' => 'isSet',
+                                        'postField' => 'excerpt',
                                     ),
                                 ),
                             ),
@@ -3349,8 +3250,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                         array(
                             'type'   => 'postField',
                             'values' => array(
-                                'postField'     => 'excerpt',
-                                'postFieldRule' => 'isSet',
+                                'postField' => 'excerpt',
                             ),
                         ),
                     ),

@@ -195,15 +195,6 @@ export const POST_FIELD_OPTIONS = [
 	},
 ];
 
-// Post field rules (Is set / Is not set).
-// Stored in values.postFieldRule of the postField condition type.
-// 投稿の項目のルール（設定されている／設定されていない）
-// postField 条件タイプの values.postFieldRule に格納する値
-export const POST_FIELD_RULES = [
-	{ value: 'isSet', label: __( 'Is set', 'vk-dynamic-if-block' ) },
-	{ value: 'isNotSet', label: __( 'Is not set', 'vk-dynamic-if-block' ) },
-];
-
 // 期間設定
 export const PERIOD_SETTINGS = [
 	{ value: 'none', label: __( 'No restriction', 'vk-dynamic-if-block' ) },
