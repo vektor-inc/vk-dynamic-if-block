@@ -39,6 +39,7 @@ import {
 	normalizeMobileDeviceValue,
 	POST_FIELD_OPTIONS,
 	POST_FIELD_RULES,
+	getInnerBlocksLayout,
 } from './constants';
 
 // グローバル変数の宣言
@@ -183,7 +184,11 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 		innerBlocks: true,
 	},
 	...innerBlocksTemplateSettings,
-	edit: function Edit( { attributes, setAttributes } ) {
+	edit: function Edit( {
+		attributes,
+		setAttributes,
+		__unstableParentLayout: parentLayout,
+	} ) {
 		const { conditions, conditionOperator, exclusion } = attributes;
 
 		// 条件を更新する共通関数
@@ -1930,7 +1935,14 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 							__( 'No conditions set', 'vk-dynamic-if-block' ) }
 					</span>
 				</div>
-				<InnerBlocks template={ innerBlocksTemplateProp } />
+				{ /*
+				 * On the front end this block outputs no wrapper, and its inner blocks are laid out by the parent.
+				 * フロントではこのブロックは外枠を出さず、中のブロックは親のレイアウトで並ぶ。
+				 */ }
+				<InnerBlocks
+					template={ innerBlocksTemplateProp }
+					layout={ getInnerBlocksLayout( parentLayout ) }
+				/>
 			</div>
 		);
 	},
@@ -1973,7 +1985,7 @@ registerBlockType( 'vk-blocks/dynamic-if-else', {
 		},
 		// 将来的に新しいsaveが追加される場合は、ここに追加
 	],
-	edit: function Edit() {
+	edit: function Edit( { __unstableParentLayout: parentLayout } ) {
 		return (
 			<div
 				{ ...useBlockProps( {
@@ -1991,6 +2003,7 @@ registerBlockType( 'vk-blocks/dynamic-if-else', {
 				<div className="vk-dynamic-if-else-block__content">
 					<InnerBlocks
 						template={ innerBlocksTemplateProp }
+						layout={ getInnerBlocksLayout( parentLayout ) }
 						renderAppender={ () => null }
 					/>
 				</div>

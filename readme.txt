@@ -41,6 +41,7 @@ However, by nesting Dynamic If Blocks, various conditional branching can be hand
 * [ Bug Fix ] Include boolean values in the detection of legacy display condition settings.
 * [ Bug Fix ] Create the equivalent condition before clearing legacy display condition settings in the editor.
 * [ Bug Fix ] Restore the block attribute declaration for the legacy device type setting in the editor.
+* [ Bug Fix ] Fix full width and wide width blocks inside the Dynamic If block being shifted sideways or not spreading to their width in the editor.
 * [ Other ] Fix a warning shown in the browser console when using the Dynamic If block or the Dynamic If - Else block in the WordPress 7.2 editor.
 
 = 1.6.1 =
