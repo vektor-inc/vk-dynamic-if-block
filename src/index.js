@@ -1,4 +1,4 @@
-import { __, _x, sprintf } from '@wordpress/i18n';
+import { __, _x } from '@wordpress/i18n';
 import { registerBlockType } from '@wordpress/blocks';
 import {
 	useBlockProps,
@@ -1535,18 +1535,12 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 							postField: () => {
 								// No summary for 'none' (No restriction) and unknown fields.
 								// 'none'（指定なし）と未知の項目は要約を出さない
-								const fieldLabel = POST_FIELD_OPTIONS.find(
-									( option ) =>
-										option.value !== 'none' &&
-										option.value === values.postField
-								)?.label;
-								if ( ! fieldLabel ) {
-									return null;
-								}
-								return sprintf(
-									/* translators: %s: Name of the post field, such as Excerpt. */
-									__( '%s is set', 'vk-dynamic-if-block' ),
-									fieldLabel
+								return (
+									POST_FIELD_OPTIONS.find(
+										( option ) =>
+											option.value !== 'none' &&
+											option.value === values.postField
+									)?.label || null
 								);
 							},
 							period: () =>
