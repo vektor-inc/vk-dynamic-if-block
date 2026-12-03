@@ -125,7 +125,8 @@ $text-light: #666;
 
 	&__page-selection {
 		display: grid;
-		// Keep the column minimum at 0 so a long page title cannot widen it ("1fr" alone would).
+		// Keep the column minimum at 0 so a long page title cannot widen it.
+		// Using "1fr" alone would let the title determine the minimum width.
 		// 長いページタイトルで列が広がらないよう、列の最小幅を 0 にする（1fr だけでは広がる）。
 		grid-template-columns: minmax(0, 1fr);
 		row-gap: 7px;
