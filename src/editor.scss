@@ -133,9 +133,10 @@ $text-light: #666;
 		margin-bottom: 16px;
 		word-break: auto-phrase;
 
-		// Only the list and the range (no toggle): the group ends with the help text,
-		// whose line height adds space below it, so the gap is 2px smaller. Counted
-		// by children, because the class names of the controls differ by WordPress version.
+		// Only the list and the range (no toggle): the group ends with the help
+		// text, whose line height adds space below it, so the gap is 2px smaller.
+		// Counted by children, because the class names of the controls differ by
+		// WordPress version.
 		// 一覧と範囲だけ（トグルなし）のときは説明文で終わり、行の高さの余分が下に付くため 2px 詰める。
 		// 部品のクラス名は WordPress の版で違うため、子の数で見る。
 		&:has(> :nth-child(2):last-child) {
