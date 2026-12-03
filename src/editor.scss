@@ -121,6 +121,7 @@ $text-light: #666;
 
 	&__page-selection {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		row-gap: 12px;
 		margin-bottom: 24px;
 	}
