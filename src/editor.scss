@@ -129,11 +129,11 @@ $text-light: #666;
 		// Using "1fr" alone would let the title determine the minimum width.
 		// 長いページタイトルで列が広がらないよう、列の最小幅を 0 にする（1fr だけでは広がる）。
 		grid-template-columns: minmax(0, 1fr);
-		row-gap: 7px;
+		row-gap: 10px;
 		margin-bottom: 16px;
 		word-break: auto-phrase;
 
-		&:has(> .components-select-control:last-child) {
+		&:has(> :nth-child(2):last-child) {
 			margin-bottom: 14px;
 		}
 	}
