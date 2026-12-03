@@ -24,6 +24,7 @@ import {
 	PERIOD_SETTINGS,
 	PERIOD_METHODS,
 	PAGE_HIERARCHY_OPTIONS,
+	PAGE_SELECTION_SCOPE_OPTIONS,
 	CONDITION_OPERATORS,
 	BLOCK_CONFIG,
 	createMigrationRules,
@@ -773,6 +774,10 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 			const renderPageHierarchy = () => (
 				<SelectControl
 					label={ __( 'Page Hierarchy', 'vk-dynamic-if-block' ) }
+					help={ __(
+						'Narrows down by whether the page being viewed has a parent page or child pages.',
+						'vk-dynamic-if-block'
+					) }
 					value={ values.pageHierarchyType || 'none' }
 					options={ PAGE_HIERARCHY_OPTIONS }
 					onChange={ ( value ) =>
@@ -782,6 +787,66 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 					__nextHasNoMarginBottom={ true }
 				/>
 			);
+
+			// 選択したページがあるときだけ、配下へ広げる設定を表示する。
+			const renderPageScope = () => {
+				if (
+					values.allPages ||
+					! Array.isArray( values.pageIds ) ||
+					! values.pageIds.length
+				) {
+					return null;
+				}
+				const scope = PAGE_SELECTION_SCOPE_OPTIONS.some(
+					( option ) => option.value === values.pageSelectionScope
+				)
+					? values.pageSelectionScope
+					: 'selected';
+				return (
+					<div
+						style={ {
+							display: 'grid',
+							rowGap: '12px',
+							marginTop: '12px',
+							marginBottom: '24px',
+						} }
+					>
+						<SelectControl
+							label={ __(
+								'Range of pages to display',
+								'vk-dynamic-if-block'
+							) }
+							help={ __(
+								'To also display on pages under the selected pages, choose how many levels to include.',
+								'vk-dynamic-if-block'
+							) }
+							value={ scope }
+							options={ PAGE_SELECTION_SCOPE_OPTIONS }
+							onChange={ ( value ) =>
+								updateValue( 'pageSelectionScope', value )
+							}
+							__next40pxDefaultSize={ true }
+							__nextHasNoMarginBottom={ true }
+						/>
+						{ scope !== 'selected' && (
+							<ToggleControl
+								label={ __(
+									'Do not display on the selected pages themselves',
+									'vk-dynamic-if-block'
+								) }
+								checked={ values.excludeSelectedPages === true }
+								onChange={ ( checked ) =>
+									updateValue(
+										'excludeSelectedPages',
+										checked
+									)
+								}
+								__nextHasNoMarginBottom={ true }
+							/>
+						) }
+					</div>
+				);
+			};
 
 			const renderers = {
 				pageType: () => (
@@ -870,6 +935,7 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 										) ) }
 									</div>
 								</BaseControl>
+								{ renderPageScope() }
 								{ renderPageHierarchy() }
 							</>
 						) }
@@ -1404,7 +1470,41 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 												  )
 												: null;
 
-										const specificPageLabel = __( 'Specific pages only', 'vk-dynamic-if-block' );
+						let specificPageLabel = __(
+											'Specific pages only',
+											'vk-dynamic-if-block'
+										);
+										if (
+											values.pageSelectionScope ===
+											'direct_children'
+										) {
+											specificPageLabel =
+												values.excludeSelectedPages ===
+												true
+													? __(
+															'Child pages of specific pages only',
+															'vk-dynamic-if-block'
+													  )
+													: __(
+															'Specific pages and their child pages',
+															'vk-dynamic-if-block'
+													  );
+										} else if (
+											values.pageSelectionScope ===
+											'all_descendants'
+										) {
+											specificPageLabel =
+												values.excludeSelectedPages ===
+												true
+													? __(
+															'Subpages of specific pages only',
+															'vk-dynamic-if-block'
+													  )
+													: __(
+															'Specific pages and all subpages',
+															'vk-dynamic-if-block'
+													  );
+										}
 
 										return hierarchyLabel
 											? `${ pageTypeLabel } (${ hierarchyLabel }, ${ specificPageLabel })`
