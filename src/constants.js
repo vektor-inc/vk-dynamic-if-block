@@ -222,6 +222,7 @@ export const PAGE_HIERARCHY_OPTIONS = [
 	},
 ];
 
+// Display range starting from the selected pages.
 // 選択した固定ページを起点に表示する範囲。
 export const PAGE_SELECTION_SCOPE_OPTIONS = [
 	{

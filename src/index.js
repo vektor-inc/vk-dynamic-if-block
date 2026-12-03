@@ -788,7 +788,8 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 				/>
 			);
 
-			// 選択したページがあるときだけ、配下へ広げる設定を表示する。
+			// Show the scope settings only when specific pages are selected.
+			// 個別ページが選ばれているときだけ、範囲の設定を表示する。
 			const renderPageScope = () => {
 				if (
 					values.allPages ||
@@ -803,14 +804,7 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 					? values.pageSelectionScope
 					: 'selected';
 				return (
-					<div
-						style={ {
-							display: 'grid',
-							rowGap: '12px',
-							marginTop: '12px',
-							marginBottom: '24px',
-						} }
-					>
+					<>
 						<SelectControl
 							label={ __(
 								'Range of pages to display',
@@ -844,7 +838,7 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 								__nextHasNoMarginBottom={ true }
 							/>
 						) }
-					</div>
+					</>
 				);
 			};
 
@@ -863,67 +857,32 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 						/>
 						{ ( values.ifPageType === 'is_page' || values.ifPageType === 'page' ) && (
 							<>
-								<BaseControl
-									label={ __( 'Select Pages', 'vk-dynamic-if-block' ) }
-									__nextHasNoMarginBottom
-								>
-									<div
-										style={ {
-											maxHeight: '200px',
-											overflowY: 'auto',
-											border: '1px solid #ddd',
-											borderRadius: '4px',
-											padding: '8px',
-											backgroundColor: '#fff'
-										} }
+								<div className="vkdif__page-selection">
+									<BaseControl
+										label={ __( 'Select Pages', 'vk-dynamic-if-block' ) }
+										__nextHasNoMarginBottom
 									>
-										<CheckboxControl
-											label={ __( 'All pages', 'vk-dynamic-if-block' ) }
-											checked={ values.allPages === true }
-											onChange={ ( checked ) => {
-												// 一度に両方の値を更新
-												updateConditionAt( groupIndex, conditionIndex, ( condition ) => {
-													const newValues = { ...condition.values };
-													newValues.allPages = checked;
-													if ( checked ) {
-														newValues.pageIds = [];
-													}
-													return {
-														...condition,
-														values: newValues,
-													};
-												} );
+										<div
+											style={ {
+												maxHeight: '200px',
+												overflowY: 'auto',
+												border: '1px solid #ddd',
+												borderRadius: '4px',
+												padding: '8px',
+												backgroundColor: '#fff'
 											} }
-											__nextHasNoMarginBottom
-										/>
-										<hr style={ { margin: '8px 0', border: 'none', borderTop: '1px solid #ddd' } } />
-										{ ( vkDynamicIfBlockLocalizeData?.pageSelectOptions || [] ).map( ( page ) => (
+										>
 											<CheckboxControl
-												key={ page.value }
-												label={ page.label }
-												checked={ ( values.pageIds || [] ).includes( page.value ) }
-												disabled={ values.allPages || false }
+												label={ __( 'All pages', 'vk-dynamic-if-block' ) }
+												checked={ values.allPages === true }
 												onChange={ ( checked ) => {
-													const currentPageIds = values.pageIds || [];
-													const newPageIds = checked
-														? [ ...currentPageIds, page.value ]
-														: currentPageIds.filter( ( id ) => id !== page.value );
-
 													// 一度に両方の値を更新
 													updateConditionAt( groupIndex, conditionIndex, ( condition ) => {
 														const newValues = { ...condition.values };
-														newValues.pageIds = newPageIds;
-
-														// 個別ページが選択された場合、「全ての固定ページ」のチェックを外す
+														newValues.allPages = checked;
 														if ( checked ) {
-															newValues.allPages = false;
-														} else {
-															// 個別ページのチェックを外した場合、すべての個別ページが選択されていない場合は「全ての固定ページ」をチェック状態にする
-															if ( newPageIds.length === 0 ) {
-																newValues.allPages = true;
-															}
+															newValues.pageIds = [];
 														}
-
 														return {
 															...condition,
 															values: newValues,
@@ -932,10 +891,47 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 												} }
 												__nextHasNoMarginBottom
 											/>
-										) ) }
-									</div>
-								</BaseControl>
-								{ renderPageScope() }
+											<hr style={ { margin: '8px 0', border: 'none', borderTop: '1px solid #ddd' } } />
+											{ ( vkDynamicIfBlockLocalizeData?.pageSelectOptions || [] ).map( ( page ) => (
+												<CheckboxControl
+													key={ page.value }
+													label={ page.label }
+													checked={ ( values.pageIds || [] ).includes( page.value ) }
+													disabled={ values.allPages || false }
+													onChange={ ( checked ) => {
+														const currentPageIds = values.pageIds || [];
+														const newPageIds = checked
+															? [ ...currentPageIds, page.value ]
+															: currentPageIds.filter( ( id ) => id !== page.value );
+
+														// 一度に両方の値を更新
+														updateConditionAt( groupIndex, conditionIndex, ( condition ) => {
+															const newValues = { ...condition.values };
+															newValues.pageIds = newPageIds;
+
+															// 個別ページが選択された場合、「全ての固定ページ」のチェックを外す
+															if ( checked ) {
+																newValues.allPages = false;
+															} else {
+																// 個別ページのチェックを外した場合、すべての個別ページが選択されていない場合は「全ての固定ページ」をチェック状態にする
+																if ( newPageIds.length === 0 ) {
+																	newValues.allPages = true;
+																}
+															}
+
+															return {
+																...condition,
+																values: newValues,
+															};
+														} );
+													} }
+													__nextHasNoMarginBottom
+												/>
+											) ) }
+										</div>
+									</BaseControl>
+									{ renderPageScope() }
+								</div>
 								{ renderPageHierarchy() }
 							</>
 						) }
@@ -1470,7 +1466,7 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 												  )
 												: null;
 
-						let specificPageLabel = __(
+										let specificPageLabel = __(
 											'Specific pages only',
 											'vk-dynamic-if-block'
 										);

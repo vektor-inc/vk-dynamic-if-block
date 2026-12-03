@@ -119,6 +119,16 @@ $text-light: #666;
 		}
 	}
 
+	&__page-selection {
+		display: grid;
+		row-gap: 12px;
+		margin-bottom: 24px;
+	}
+
+	&__condition-settings .vkdif__page-selection > .components-base-control {
+		margin-bottom: 0;
+	}
+
 	&__group-conditions .vkdif__condition {
 		margin-bottom: 0;
 		padding-bottom: 1rem;

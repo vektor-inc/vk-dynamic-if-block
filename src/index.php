@@ -717,7 +717,8 @@ function vk_dynamic_if_block_check_page_type($values)
             // 現在のページIDが指定されたページIDのいずれかと一致するかチェック
             $page_match = in_array($current_page_id, $page_ids);
 
-            // 個別ページが選ばれているときだけ、子ページへの表示範囲を広げる。
+            // Include child pages or all subpages, excluding selected pages themselves when requested.
+            // 範囲を子ページ・配下に広げ、設定があれば選択したページ自身を除く。
             $selection_scope = $values['pageSelectionScope'] ?? 'selected';
             if ($selection_scope === 'direct_children' || $selection_scope === 'all_descendants') {
                 if ($page_match && ($values['excludeSelectedPages'] ?? false) === true) {
@@ -726,11 +727,11 @@ function vk_dynamic_if_block_check_page_type($values)
                     $ancestor_ids = $selection_scope === 'direct_children'
                         ? array(get_post_field('post_parent', $current_page_id))
                         : get_post_ancestors($current_page_id);
-                    $selected_ancestor_ids = array_filter(array_map(
+                    $normalized_page_ids = array_filter(array_map(
                         'absint',
                         $page_ids
                     ));
-                    $page_match = (bool) array_intersect($selected_ancestor_ids, $ancestor_ids);
+                    $page_match = (bool) array_intersect($normalized_page_ids, $ancestor_ids);
                 }
             }
 

@@ -287,6 +287,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
         );
         $test_posts['child_page_id'] = wp_insert_post($post);
 
+        // Create pages below and outside the selected page for scope checks.
         // 選択ページの配下と別系統を判定するページを用意する。
         $test_posts['scope_parent_page_id'] = wp_insert_post(array(
             'post_title' => 'Scope Parent Page',
@@ -2769,6 +2770,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
         ),
         );
 
+        // Add scope and exclusion cases to the front-end rendering checks.
         // 範囲と自身を除く設定を、同じ公開画面の判定ケースに加える。
         $page_scope_cases = array(
             array('selected', false, 'scope_parent_page_id', true),
@@ -2815,6 +2817,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
             );
         }
 
+        // Check hidden settings, legacy values, multiple selections, and hierarchy combinations.
         // 隠れた設定、古い保存値、複数選択と階層条件の組み合わせを確認する。
         $compatibility_cases = array(
             array('キーなし', array(), 'scope_parent_page_id', true),
