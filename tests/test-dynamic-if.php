@@ -287,6 +287,31 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
         );
         $test_posts['child_page_id'] = wp_insert_post($post);
 
+        // Create pages below and outside the selected page for scope checks.
+        // 選択ページの配下と別系統を判定するページを用意する。
+        $test_posts['scope_parent_page_id'] = wp_insert_post(array(
+            'post_title' => 'Scope Parent Page',
+            'post_type' => 'page',
+            'post_status' => 'publish',
+        ));
+        $test_posts['scope_child_page_id'] = wp_insert_post(array(
+            'post_title' => 'Scope Child Page',
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_parent' => $test_posts['scope_parent_page_id'],
+        ));
+        $test_posts['scope_grandchild_page_id'] = wp_insert_post(array(
+            'post_title' => 'Grandchild Page',
+            'post_type' => 'page',
+            'post_status' => 'publish',
+            'post_parent' => $test_posts['scope_child_page_id'],
+        ));
+        $test_posts['other_page_id'] = wp_insert_post(array(
+            'post_title' => 'Other Page',
+            'post_type' => 'page',
+            'post_status' => 'publish',
+        ));
+
         // 投稿トップ用の固定ページ Post Top を投稿.
         $post                       = array(
         'post_title'   => 'Post Top',
@@ -2743,6 +2768,116 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
         'content'   => 'Legacy ifPageType (string) is_page / page',
         'expected'  => 'Legacy ifPageType (string) is_page / page',
         ),
+        );
+
+        // Add scope and exclusion cases to the front-end rendering checks.
+        // 範囲と自身を除く設定を、同じ公開画面の判定ケースに加える。
+        $page_scope_cases = array(
+            array('selected', false, 'scope_parent_page_id', true),
+            array('selected', false, 'scope_child_page_id', false),
+            array('selected', false, 'scope_grandchild_page_id', false),
+            array('selected', false, 'other_page_id', false),
+            array('selected', true, 'scope_parent_page_id', true),
+            array('selected', true, 'scope_child_page_id', false),
+            array('selected', true, 'scope_grandchild_page_id', false),
+            array('selected', true, 'other_page_id', false),
+            array('direct_children', false, 'scope_parent_page_id', true),
+            array('direct_children', false, 'scope_child_page_id', true),
+            array('direct_children', false, 'scope_grandchild_page_id', false),
+            array('direct_children', false, 'other_page_id', false),
+            array('direct_children', true, 'scope_parent_page_id', false),
+            array('direct_children', true, 'scope_child_page_id', true),
+            array('direct_children', true, 'scope_grandchild_page_id', false),
+            array('direct_children', true, 'other_page_id', false),
+            array('all_descendants', false, 'scope_parent_page_id', true),
+            array('all_descendants', false, 'scope_child_page_id', true),
+            array('all_descendants', false, 'scope_grandchild_page_id', true),
+            array('all_descendants', false, 'other_page_id', false),
+            array('all_descendants', true, 'scope_parent_page_id', false),
+            array('all_descendants', true, 'scope_child_page_id', true),
+            array('all_descendants', true, 'scope_grandchild_page_id', true),
+            array('all_descendants', true, 'other_page_id', false),
+        );
+        foreach ($page_scope_cases as $case) {
+            list($scope, $exclude, $page_key, $expected) = $case;
+            $tests[] = array(
+                'name' => '選択ページの範囲 ' . $scope . ' / 自身を除く ' . ($exclude ? 'オン' : 'オフ') . ' / ' . $page_key,
+                'go_to' => get_permalink($test_posts[$page_key]),
+                'attribute' => array('conditions' => array(array(
+                    'type' => 'pageType',
+                    'values' => array(
+                        'ifPageType' => 'is_page',
+                        'pageIds' => array($test_posts['scope_parent_page_id']),
+                        'pageSelectionScope' => $scope,
+                        'excludeSelectedPages' => $exclude,
+                    ),
+                ))),
+                'content' => 'Selected page scope',
+                'expected' => $expected ? 'Selected page scope' : '',
+            );
+        }
+
+        // Check hidden settings, legacy values, multiple selections, and hierarchy combinations.
+        // 隠れた設定、古い保存値、複数選択と階層条件の組み合わせを確認する。
+        $compatibility_cases = array(
+            array('キーなし', array(), 'scope_parent_page_id', true),
+            array('範囲 null', array('pageSelectionScope' => null), 'scope_parent_page_id', true),
+            array('範囲空文字', array('pageSelectionScope' => ''), 'scope_child_page_id', false),
+            array('範囲想定外', array('pageSelectionScope' => 'unknown'), 'scope_child_page_id', false),
+            array('自身を除く null', array('excludeSelectedPages' => null), 'scope_parent_page_id', true),
+            array('自身を除く空文字', array('pageSelectionScope' => 'all_descendants', 'excludeSelectedPages' => ''), 'scope_parent_page_id', true),
+            array('自身を除く想定外', array('pageSelectionScope' => 'all_descendants', 'excludeSelectedPages' => 'unexpected'), 'scope_parent_page_id', true),
+            array('自身を除く文字列', array('excludeSelectedPages' => 'true'), 'scope_parent_page_id', true),
+            array('選択のみで自身を除く', array('pageSelectionScope' => 'selected', 'excludeSelectedPages' => true), 'scope_parent_page_id', true),
+            array('全ページで設定無視', array('allPages' => true, 'pageSelectionScope' => 'all_descendants', 'excludeSelectedPages' => true), 'other_page_id', true),
+            array('選択ゼロで設定無視', array('pageIds' => array(), 'pageSelectionScope' => 'all_descendants', 'excludeSelectedPages' => true), 'other_page_id', true),
+            array('文字列IDの一致', array('pageIds' => (string) $test_posts['scope_parent_page_id']), 'scope_parent_page_id', true),
+            array('文字列IDの子', array('pageIds' => (string) $test_posts['scope_parent_page_id'], 'pageSelectionScope' => 'direct_children'), 'scope_child_page_id', true),
+            array('階層条件AND一致', array('pageSelectionScope' => 'all_descendants', 'pageHierarchyType' => 'has_parent'), 'scope_child_page_id', true),
+            array('階層条件AND不一致', array('pageSelectionScope' => 'all_descendants', 'pageHierarchyType' => 'has_parent'), 'scope_parent_page_id', false),
+            array('複数選択の子', array('pageIds' => array($test_posts['scope_parent_page_id'], $test_posts['other_page_id']), 'pageSelectionScope' => 'direct_children'), 'scope_child_page_id', true),
+            array('複数選択の自身除外', array('pageIds' => array($test_posts['scope_parent_page_id'], $test_posts['scope_child_page_id']), 'pageSelectionScope' => 'all_descendants', 'excludeSelectedPages' => true), 'scope_child_page_id', false),
+            array('複数選択の孫', array('pageIds' => array($test_posts['scope_parent_page_id'], $test_posts['scope_child_page_id']), 'pageSelectionScope' => 'all_descendants', 'excludeSelectedPages' => true), 'scope_grandchild_page_id', true),
+        );
+        foreach ($compatibility_cases as $case) {
+            list($name, $extra_values, $page_key, $expected) = $case;
+            $values = array_merge(array(
+                'ifPageType' => 'is_page',
+                'pageIds' => array($test_posts['scope_parent_page_id']),
+            ), $extra_values);
+            $tests[] = array(
+                'name' => '固定ページの互換性 ' . $name,
+                'go_to' => get_permalink($test_posts[$page_key]),
+                'attribute' => array('conditions' => array(array('type' => 'pageType', 'values' => $values))),
+                'content' => 'Page compatibility',
+                'expected' => $expected ? 'Page compatibility' : '',
+            );
+        }
+        $tests[] = array(
+            'name' => '投稿タイプの固定ページには新設定を適用しない',
+            'go_to' => get_permalink($test_posts['other_page_id']),
+            'attribute' => array('conditions' => array(array('type' => 'postType', 'values' => array(
+                'ifPostType' => 'page',
+                'pageIds' => array($test_posts['scope_parent_page_id']),
+                'pageSelectionScope' => 'all_descendants',
+                'excludeSelectedPages' => true,
+            )))),
+            'content' => 'Post type page',
+            'expected' => 'Post type page',
+        );
+        $tests[] = array(
+            'name' => '旧属性を優先し新しいページ範囲を適用しない',
+            'go_to' => get_permalink($test_posts['other_page_id']),
+            'attribute' => array(
+                'ifPageType' => 'is_page',
+                'conditions' => array(array('type' => 'pageType', 'values' => array(
+                    'ifPageType' => 'is_page',
+                    'pageIds' => array($test_posts['scope_parent_page_id']),
+                    'pageSelectionScope' => 'all_descendants',
+                ))),
+            ),
+            'content' => 'Legacy page',
+            'expected' => 'Legacy page',
         );
 
         foreach ( $tests as $test ) {

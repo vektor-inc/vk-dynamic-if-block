@@ -222,6 +222,23 @@ export const PAGE_HIERARCHY_OPTIONS = [
 	},
 ];
 
+// Display range starting from the selected pages.
+// 選択した固定ページを起点に表示する範囲。
+export const PAGE_SELECTION_SCOPE_OPTIONS = [
+	{
+		value: 'selected',
+		label: __( 'Selected pages only', 'vk-dynamic-if-block' ),
+	},
+	{
+		value: 'direct_children',
+		label: __( 'Including child pages', 'vk-dynamic-if-block' ),
+	},
+	{
+		value: 'all_descendants',
+		label: __( 'Including all subpages', 'vk-dynamic-if-block' ),
+	},
+];
+
 // 条件演算子
 export const CONDITION_OPERATORS = [
 	{ label: __( 'AND', 'vk-dynamic-if-block' ), value: 'and' },
