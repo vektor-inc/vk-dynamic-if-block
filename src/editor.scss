@@ -117,13 +117,24 @@ $text-light: #666;
 				margin-bottom: 0;
 			}
 		}
+
+		&-settings {
+			line-break: strict;
+		}
 	}
 
 	&__page-selection {
 		display: grid;
+		// Keep the column minimum at 0 so a long page title cannot widen it ("1fr" alone would).
+		// 長いページタイトルで列が広がらないよう、列の最小幅を 0 にする（1fr だけでは広がる）。
 		grid-template-columns: minmax(0, 1fr);
-		row-gap: 12px;
-		margin-bottom: 24px;
+		row-gap: 7px;
+		margin-bottom: 16px;
+		word-break: auto-phrase;
+
+		&:has(> .components-select-control:last-child) {
+			margin-bottom: 14px;
+		}
 	}
 
 	&__condition-settings .vkdif__page-selection > .components-base-control {
