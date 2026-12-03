@@ -874,7 +874,9 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 										>
 											<CheckboxControl
 												label={ __( 'All pages', 'vk-dynamic-if-block' ) }
-												checked={ values.allPages === true }
+												checked={
+													values.allPages === true
+												}
 												onChange={ ( checked ) => {
 													// 一度に両方の値を更新
 													updateConditionAt( groupIndex, conditionIndex, ( condition ) => {
