@@ -4,7 +4,7 @@ Tags: dynamic block, if, Conditional branch, Conditional Display, Custom Field, 
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.6.1
+Stable tag: 1.7.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -35,6 +35,7 @@ However, by nesting Dynamic If Blocks, various conditional branching can be hand
 
 == Changelog ==
 
+= 1.7.0 =
 * [ Spec Change ] Change the "Mobile Device Only" condition to a "Device Type" selector with No restriction, Mobile Devices Only, and PC Only options.
 * [ Bug Fix ] Exclude display conditions that depend on the request (device type, login state, user role, display period and language) from the display judgement cache.
 * [ Bug Fix ] Include boolean values in the detection of legacy display condition settings.
@@ -42,6 +43,7 @@ However, by nesting Dynamic If Blocks, various conditional branching can be hand
 * [ Bug Fix ] Restore the block attribute declaration for the legacy device type setting in the editor.
 * [ Bug Fix ] Fix full width and wide width blocks inside the Dynamic If block being shifted sideways or not spreading to their width in the editor.
 * [ Other ] Fix a warning shown in the browser console when using the Dynamic If block or the Dynamic If - Else block in the WordPress 7.2 editor.
+* [ Other ] Updated "Tested up to" to WordPress 7.2.
 
 = 1.6.1 =
 [ Other ] Fix an issue where blocks become locked and cannot be edited when inserting patterns in WordPress 7.0.
