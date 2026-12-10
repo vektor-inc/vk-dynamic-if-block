@@ -1533,8 +1533,8 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 								),
 							customField: () => values.customFieldName || null,
 							postField: () => {
-								// No summary for 'none' (No restriction) and unknown fields.
-								// 'none'（指定なし）と未知の項目は要約を出さない
+								// Return null for 'none' and unknown fields so the caller shows No restriction.
+								// 'none' と未知の項目は null を返し、呼び出し側で「制限なし」を表示する
 								return (
 									POST_FIELD_OPTIONS.find(
 										( option ) =>
@@ -1616,10 +1616,10 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 								const deviceType = normalizeMobileDeviceValue(
 									values.showOnlyMobileDevice
 								);
-								// Look up the label from MOBILE_DEVICE_OPTIONS instead of
-								// hardcoding it here, so the two never drift apart.
-								// ラベル文字列を MOBILE_DEVICE_OPTIONS から参照する
-								// （ここに直接書かないことで、両者が食い違わないようにする）
+								// Return null for 'none' so the caller shows No restriction;
+								// look up configured labels from MOBILE_DEVICE_OPTIONS.
+								// 'none' は null を返し、呼び出し側で「制限なし」を表示する
+								// 設定済みのラベルは MOBILE_DEVICE_OPTIONS から参照する
 								if ( deviceType === 'none' ) {
 									return null;
 								}
@@ -1632,8 +1632,10 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 							},
 						};
 
-						const label =
-							labelMap[ condition.type ]?.() || condition.type;
+						const label = labelMap[ condition.type ]
+							? labelMap[ condition.type ]() ||
+							  __( 'No restriction', 'vk-dynamic-if-block' )
+							: condition.type;
 						return label || null;
 					} )
 					.filter( Boolean );

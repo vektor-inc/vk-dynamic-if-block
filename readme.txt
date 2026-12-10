@@ -36,6 +36,7 @@ However, by nesting Dynamic If Blocks, various conditional branching can be hand
 == Changelog ==
 
 * [ New Feature ] Add a "Post Field" condition that shows the content only when the excerpt or the featured image is set.
+* [ Bug Fix ] Show "No restriction" instead of internal condition names in the label at the top right of the block when conditions are not configured.
 
 = 1.7.0 =
 * [ Spec Change ] Change the "Mobile Device Only" condition to a "Device Type" selector with No restriction, Mobile Devices Only, and PC Only options.
