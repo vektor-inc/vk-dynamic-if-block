@@ -35,6 +35,7 @@ However, by nesting Dynamic If Blocks, various conditional branching can be hand
 
 == Changelog ==
 
+* [ New Feature ] Add a "Post Field" condition that shows the content only when the excerpt or the featured image is set.
 * [ New Feature ] Add an option to also display the block on the child pages or all subpages of the selected pages.
 
 = 1.7.0 =

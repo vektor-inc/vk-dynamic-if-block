@@ -38,6 +38,7 @@ import {
 	sortLanguages,
 	MOBILE_DEVICE_OPTIONS,
 	normalizeMobileDeviceValue,
+	POST_FIELD_OPTIONS,
 	getInnerBlocksLayout,
 } from './constants';
 
@@ -717,6 +718,8 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 						// （他の条件タイプと揃えることで、切り替え直後に
 						// 値が空になり選択肢が意図せず変わって見える不具合を防ぐ）
 						newValues = { showOnlyMobileDevice: 'none' };
+					} else if ( updates.type === 'postField' ) {
+						newValues = { postField: 'none' };
 					} else {
 						newValues = {};
 					}
@@ -1163,6 +1166,26 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 						) }
 					</>
 				),
+				postField: () => (
+					<SelectControl
+						label={ __( 'Field', 'vk-dynamic-if-block' ) }
+						value={ values.postField || 'none' }
+						options={ POST_FIELD_OPTIONS }
+						onChange={ ( value ) =>
+							updateValue( 'postField', value )
+						}
+						help={
+							values.postField === 'excerpt'
+								? __(
+										'Only an excerpt entered in the Excerpt field counts, not text generated automatically from the content.',
+										'vk-dynamic-if-block'
+								  )
+								: undefined
+						}
+						__next40pxDefaultSize={ true }
+						__nextHasNoMarginBottom={ true }
+					/>
+				),
 				period: () => (
 					<>
 						<SelectControl
@@ -1607,6 +1630,17 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 									'postAuthor'
 								),
 							customField: () => values.customFieldName || null,
+							postField: () => {
+								// No summary for 'none' (No restriction) and unknown fields.
+								// 'none'（指定なし）と未知の項目は要約を出さない
+								return (
+									POST_FIELD_OPTIONS.find(
+										( option ) =>
+											option.value !== 'none' &&
+											option.value === values.postField
+									)?.label || null
+								);
+							},
 							period: () =>
 								values.periodDisplaySetting &&
 								values.periodDisplaySetting !== 'none'

@@ -17,6 +17,11 @@ export const CONDITION_TYPE_LABELS = {
 		'Condition Type Label',
 		'vk-dynamic-if-block'
 	),
+	postField: _x(
+		'Post Field',
+		'Condition Type Label',
+		'vk-dynamic-if-block'
+	),
 	period: _x(
 		'Display Period',
 		'Condition Type Label',
@@ -174,6 +179,19 @@ export const CUSTOM_FIELD_RULES = [
 	{
 		value: 'valueEquals',
 		label: __( 'Value Equals ( === )', 'vk-dynamic-if-block' ),
+	},
+];
+
+// Post field options (No restriction / Excerpt / Featured Image).
+// Stored in values.postField of the postField condition type.
+// 投稿の項目の選択肢（指定なし／抜粋／アイキャッチ画像）
+// postField 条件タイプの values.postField に格納する値
+export const POST_FIELD_OPTIONS = [
+	{ value: 'none', label: __( 'No restriction', 'vk-dynamic-if-block' ) },
+	{ value: 'excerpt', label: __( 'Excerpt', 'vk-dynamic-if-block' ) },
+	{
+		value: 'featuredImage',
+		label: __( 'Featured Image', 'vk-dynamic-if-block' ),
 	},
 ];
 
