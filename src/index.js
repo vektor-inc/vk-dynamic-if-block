@@ -828,7 +828,11 @@ registerBlockType( 'vk-blocks/dynamic-if', {
 						{ scope !== 'selected' && (
 							<ToggleControl
 								label={ __(
-									'Do not display on the selected pages themselves',
+									'Do not display on the pages checked above',
+									'vk-dynamic-if-block'
+								) }
+								help={ __(
+									'Applies to every checked page, even when one of them is under another.',
 									'vk-dynamic-if-block'
 								) }
 								checked={ values.excludeSelectedPages === true }
