@@ -117,6 +117,43 @@ $text-light: #666;
 				margin-bottom: 0;
 			}
 		}
+
+		&-settings {
+			line-break: strict;
+		}
+	}
+
+	&__page-selection {
+		display: grid;
+		// Keep the column minimum at 0 so a long page title cannot widen it.
+		// Using "1fr" alone would let the title determine the minimum width.
+		// 長いページタイトルで列が広がらないよう、列の最小幅を 0 にする（1fr だけでは広がる）。
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 10px;
+		margin-bottom: 16px;
+		word-break: auto-phrase;
+
+		// Only the list and the range (no toggle): the group ends with the help
+		// text, whose line height adds space below it, so the gap is 2px smaller.
+		// Counted by children, because the class names of the controls differ by
+		// WordPress version.
+		// 一覧と範囲だけ（トグルなし）のときは説明文で終わり、行の高さの余分が下に付くため 2px 詰める。
+		// 部品のクラス名は WordPress の版で違うため、子の数で見る。
+		&:has(> :nth-child(2):last-child) {
+			margin-bottom: 14px;
+		}
+
+		// Japanese label glyphs sit higher than Latin ones, so add 1px above the
+		// range to keep the gap from the list wider than the label-to-select gap.
+		// 日本語の字面は英字より上に寄るため、範囲の上だけ 1px 足し、
+		// 一覧の枠からラベルまでを、ラベルからセレクトまでより 2px 以上広く保つ。
+		> :nth-child(2) {
+			margin-top: 1px;
+		}
+	}
+
+	&__condition-settings .vkdif__page-selection > .components-base-control {
+		margin-bottom: 0;
 	}
 
 	&__group-conditions .vkdif__condition {
