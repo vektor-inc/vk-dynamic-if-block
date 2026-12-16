@@ -13,6 +13,201 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
 {
 
     /**
+     * Distinguish query targets and delimited IDs. / クエリ対象とIDの境界を区別する。
+     */
+    public function test_vk_dynamic_if_block_get_cache_key()
+    {
+        global $wp_query, $post;
+        $original_query = $wp_query;
+        $original_post = $post;
+        $test_cases = array(
+            array(
+                'test_condition_name' => 'ID 1 と 23',
+                'post_id' => 1,
+                'object_id' => 23,
+                'object' => new WP_Post((object) array('ID' => 23, 'filter' => 'raw')),
+            ),
+            array(
+                'test_condition_name' => 'ID 12 と 3',
+                'post_id' => 12,
+                'object_id' => 3,
+                'object' => new WP_Post((object) array('ID' => 3, 'filter' => 'raw')),
+            ),
+            array(
+                'test_condition_name' => '同じ数値の投稿ID',
+                'post_id' => 0,
+                'object_id' => 23,
+                'object' => new WP_Post((object) array('ID' => 23, 'filter' => 'raw')),
+            ),
+            array(
+                'test_condition_name' => '同じ数値の用語ID',
+                'post_id' => 0,
+                'object_id' => 23,
+                'object' => new WP_Term((object) array('term_id' => 23, 'taxonomy' => 'category')),
+            ),
+            array(
+                'test_condition_name' => '同じ数値のユーザーID',
+                'post_id' => 0,
+                'object_id' => 23,
+                'object' => new WP_User((object) array('ID' => 23)),
+            ),
+        );
+        $keys = array();
+        try {
+            foreach ($test_cases as $case) {
+                // Isolate the ID and object type components. / IDと対象種別の部分を独立して検証する。
+                $wp_query = new WP_Query();
+                $wp_query->queried_object_id = $case['object_id'];
+                $wp_query->queried_object = $case['object'];
+                $post = $case['post_id'] ? new WP_Post((object) array('ID' => $case['post_id'], 'filter' => 'raw')) : null;
+                $this->assertSame($case['post_id'] ?: false, get_the_ID(), $case['test_condition_name'] . 'の投稿ID');
+                $this->assertSame($case['object_id'], get_queried_object_id(), $case['test_condition_name'] . 'の対象ID');
+                $key = vk_dynamic_if_block_get_cache_key(array(), 'content', 'vk_dynamic_if_block_');
+                $this->assertNotContains($key, $keys, $case['test_condition_name']);
+                $this->assertSame($key, vk_dynamic_if_block_get_cache_key(array(), 'content', 'vk_dynamic_if_block_'));
+                $keys[] = $key;
+            }
+        } finally {
+            $wp_query = $original_query;
+            $post = $original_post;
+        }
+    }
+
+    /**
+     * Supply both stored attribute formats. / 新旧の保存形式を用意する。
+     *
+     * @return array Render functions and key prefixes. / レンダー関数とキー接頭辞。
+     */
+    public static function provide_cache_renderers()
+    {
+        return array(
+            '現行構造' => array('vk_dynamic_if_block_render_conditions', 'vk_dynamic_if_block_'),
+            '旧構造' => array('vk_dynamic_if_block_render_old_attributes', 'vk_dynamic_if_block_old_'),
+        );
+    }
+
+    /**
+     * Keep cached judgements isolated across pages. / ページ間で表示判定が混ざらないことを確認する。
+     *
+     * @dataProvider provide_cache_renderers
+     */
+    public function test_vk_dynamic_if_block_render_conditions_page_cache($renderer, $prefix)
+    {
+        register_post_type('cache_news', array('public' => true, 'has_archive' => true));
+        register_post_type('cache_books', array('public' => true, 'has_archive' => true));
+        $post_id = self::factory()->post->create(array('post_title' => 'Cache regression post', 'post_date' => '2001-02-03 12:00:00'));
+        $original_post = $GLOBALS['post'] ?? null;
+        $page_id = self::factory()->post->create(array('post_type' => 'page'));
+        $content = '<p>main</p><div class="vk-dynamic-if-else-block__content">else</div>';
+        $main_output = '<p>main</p>';
+        $else_output = '<div class="vk-dynamic-if-else-block__content">else</div>';
+        $test_cases = array(
+            array(
+                'test_condition_name' => '検索結果から404へ',
+                'type' => 'pageType',
+                'values' => array('ifPageType' => 'is_search'),
+                'urls' => array('/?s=cache-missing', '/?p=99999999'),
+                'expected' => array($main_output, $else_output),
+            ),
+            array(
+                'test_condition_name' => '404から投稿タイプアーカイブへ',
+                'type' => 'pageType',
+                'values' => array('ifPageType' => 'is_404'),
+                'urls' => array('/?p=99999999', '/?post_type=cache_news'),
+                'expected' => array($main_output, $else_output),
+            ),
+            array(
+                'test_condition_name' => '投稿タイプアーカイブから検索結果へ',
+                'type' => 'pageType',
+                'values' => array('ifPageType' => 'is_post_type_archive'),
+                'urls' => array('/?post_type=cache_news', '/?s=cache-missing'),
+                'expected' => array($main_output, $else_output),
+            ),
+            array(
+                'test_condition_name' => '別の投稿タイプアーカイブへ',
+                'type' => 'postType',
+                'values' => array('ifPostType' => 'cache_news'),
+                'urls' => array('/?post_type=cache_news', '/?post_type=cache_books'),
+                'expected' => array($main_output, $else_output),
+            ),
+            array(
+                'test_condition_name' => '年別から月別アーカイブへ',
+                'type' => 'pageType',
+                'values' => array('ifPageType' => 'is_year'),
+                'urls' => array('/?year=2001', '/?year=2001&monthnum=2'),
+                'expected' => array($main_output, $else_output),
+            ),
+            array(
+                'test_condition_name' => '最新投稿ホームから404へ',
+                'type' => 'pageType',
+                'values' => array('ifPageType' => 'is_front_page'),
+                'urls' => array('/', '/?p=99999999'),
+                'expected' => array($main_output, $else_output),
+            ),
+            array(
+                'test_condition_name' => '通常投稿から固定ページへ',
+                'type' => 'pageType',
+                'values' => array('ifPageType' => 'is_single'),
+                'urls' => array('/?p=' . $post_id, '/?page_id=' . $page_id),
+                'expected' => array($main_output, $else_output),
+            ),
+            array(
+                'test_condition_name' => '固定ページから通常投稿へ',
+                'type' => 'pageType',
+                'values' => array('ifPageType' => 'is_page'),
+                'urls' => array('/?page_id=' . $page_id, '/?p=' . $post_id),
+                'expected' => array($main_output, $else_output),
+            ),
+        );
+        $actual = array();
+        $expected = array();
+        try {
+            foreach ($test_cases as $case) {
+                $attributes = array('exclusion' => false);
+                if ('vk_dynamic_if_block_render_conditions' === $renderer) {
+                    $attributes['conditions'] = array(array('type' => $case['type'], 'values' => $case['values']));
+                } else {
+                    $attributes = array_merge($attributes, $case['values']);
+                }
+                $keys = array();
+                $cache_entries = array();
+                // go_to() flushes caches; restore real render results to simulate persistent caching.
+                // go_to() が消すキャッシュを実際の描画結果から復元し、永続キャッシュを再現する。
+                foreach ($case['urls'] as $index => $url) {
+                    $this->go_to(home_url($url));
+                    foreach ($cache_entries as $stored_key => $stored_result) {
+                        wp_cache_set($stored_key, $stored_result, 'vk_dynamic_if_block', 60);
+                    }
+                    if (!is_singular()) {
+                        // A shared header can render before any loop post is set. / ループ前の共通ヘッダーを再現する。
+                        $GLOBALS['post'] = null;
+                    }
+                    $key = vk_dynamic_if_block_get_cache_key($attributes, $content, $prefix);
+                    if (0 === $index) {
+                        wp_cache_delete($key, 'vk_dynamic_if_block');
+                    }
+                    $keys[] = $key;
+                    $actual[$case['test_condition_name']][] = $renderer($attributes, $content);
+                    $cache_entries[$key] = wp_cache_get($key, 'vk_dynamic_if_block');
+                    $actual[$case['test_condition_name'] . 'のキャッシュ値'][] = $cache_entries[$key];
+                    $actual[$case['test_condition_name'] . 'の再描画'][] = $renderer($attributes, $content);
+                }
+                $expected[$case['test_condition_name']] = $case['expected'];
+                $expected[$case['test_condition_name'] . 'のキャッシュ値'] = array('true', 'false');
+                $expected[$case['test_condition_name'] . 'の再描画'] = $case['expected'];
+                foreach ($keys as $key) {
+                    wp_cache_delete($key, 'vk_dynamic_if_block');
+                }
+            }
+            $this->assertSame($expected, $actual);
+        } finally {
+            unregister_post_type('cache_news');
+            unregister_post_type('cache_books');
+            $GLOBALS['post'] = $original_post;
+        }
+    }
+
+    /**
      * Check that the "days since public" condition does not depend on the site timezone.
      * 公開からの日数条件がサイトのタイムゾーンに左右されないことを確認します。
      */
