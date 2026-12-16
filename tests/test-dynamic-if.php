@@ -4227,6 +4227,7 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
         $registered_script   = wp_scripts()->query('vk-dynamic-if-block', 'registered');
         $original_script     = $registered_script ? clone $registered_script : false;
 
+        delete_site_transient('vk_dynamic_if_block_languages');
         try {
             foreach ( $test_cases as $case ) {
                 // Register the editor script again so that the localized data starts empty.
@@ -4250,12 +4251,17 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
                 // Check the expected value.
                 // 期待値テスト
                 $this->assertSame($case['expected'], $actual, $case['test_condition_name']);
+                $this->assertSame(array(
+                    array('label' => __('Unspecified', 'vk-dynamic-if-block'), 'value' => ''),
+                    array('label' => 'English (United States)', 'value' => 'en_US'),
+                ), $localized['languageSelectOptions'], '通信失敗時もエディタへ固定の2件を渡す');
             }
         } finally {
             // Clean up.
             // 後始末
             $wp_version = $original_wp_version;
             remove_filter('pre_http_request', $block_http_request);
+            delete_site_transient('vk_dynamic_if_block_languages');
 
             // Put the editor script back to its registration state before the test.
             // エディタのスクリプトをテスト前の登録状態に戻す

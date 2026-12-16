@@ -39,6 +39,7 @@ However, by nesting Dynamic If Blocks, various conditional branching can be hand
 * [ New Feature ] Add an option to also display the block on the child pages or all subpages of the selected pages.
 * [ Bug Fix ] Show "No restriction" instead of the internal condition name in the label at the top right of the Dynamic If block when a condition is left unset.
 * [ Bug Fix ][ Dynamic If ] Fix the "Number of days from the date of publication" display period hiding the content too early or too late by the site's timezone offset.
+* [ Bug Fix ][ Dynamic If ] Cache language choices to avoid waiting for WordPress.org on every editor load.
 
 = 1.7.0 =
 * [ Spec Change ] Change the "Mobile Device Only" condition to a "Device Type" selector with No restriction, Mobile Devices Only, and PC Only options.
