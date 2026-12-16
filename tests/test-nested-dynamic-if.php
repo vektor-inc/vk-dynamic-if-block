@@ -97,6 +97,75 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Render nested choices across separate block trees. / 別ツリーを経由した入れ子の表示判定を確認する。
+	 *
+	 * @dataProvider provide_separate_tree_combinations
+	 * @param string $route Rendering route. / 描画経路。
+	 * @param bool   $outer_matches Outer condition. / 外側の条件。
+	 * @param bool   $inner_matches Inner condition. / 内側の条件。
+	 * @param bool   $outer_else Outer else presence. / 外側の else の有無。
+	 * @param bool   $inner_else Inner else presence. / 内側の else の有無。
+	 */
+	public function test_vk_dynamic_if_block_render_separate_trees( $route, $outer_matches, $inner_matches, $outer_else, $inner_else ) {
+		$inner = $this->build_saved_block( $this->build_attributes( $inner_matches ), '<p>inner-main</p>', $inner_else ? '<p>inner-else</p>' : null );
+		$post_id = self::factory()->post->create( array( 'post_content' => $inner ) );
+		$this->go_to( get_permalink( $post_id ) );
+		$original_post = $GLOBALS['post'];
+		$GLOBALS['post'] = get_post( $post_id );
+
+		// Use the core routes and an independent do_blocks callback. / コアの経路と独立した do_blocks のコールバックを使う。
+		$pattern_id = self::factory()->post->create( array( 'post_type' => 'wp_block', 'post_content' => $inner ) );
+		$routes = array(
+			'query'        => '<!-- wp:query {"query":{"inherit":true}} --><div class="wp-block-query"><!-- wp:post-template -->' . $inner . '<!-- /wp:post-template --></div><!-- /wp:query -->',
+			'post-content' => '<!-- wp:post-content /-->',
+			'block'        => '<!-- wp:block {"ref":' . $pattern_id . '} /-->',
+			'do-blocks'    => '<!-- wp:vk-tests/separate-tree /-->',
+		);
+		register_block_type( 'vk-tests/separate-tree', array( 'render_callback' => static function () use ( $inner ) {
+			return do_blocks( $inner );
+		} ) );
+		try {
+			$inner_expected = $inner_matches ? '<p>inner-main</p>' : ( $inner_else ? '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>inner-else</p></div></div>' : '' );
+			$route_output = do_blocks( $routes[ $route ] );
+			if ( '' !== $inner_expected ) {
+				$this->assertStringContainsString( $inner_expected, $route_output, '経路単独の入れ子の表示判定' );
+			} else {
+				$this->assertSame( '', trim( wp_strip_all_tags( $route_output ) ), '経路単独の空の表示結果' );
+			}
+			$this->assertStringNotContainsString( $inner_matches ? '<p>inner-else</p>' : '<p>inner-main</p>', $route_output );
+			$markup = $this->build_saved_block( $this->build_attributes( $outer_matches ), '<p>outer-before</p>' . $routes[ $route ] . '<p>outer-after</p>', $outer_else ? '<p>outer-else</p>' : null );
+			$expected = $outer_matches ? '<p>outer-before</p>' . $route_output . '<p>outer-after</p>' : ( $outer_else ? '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>outer-else</p></div></div>' : '' );
+			$this->assertSame( $expected, do_blocks( $markup ), '別ツリーを経由した表示判定' );
+			$this->assertSame( $expected, do_blocks( $markup ), '別ツリーを経由した2回目の表示判定' );
+		} finally {
+			unregister_block_type( 'vk-tests/separate-tree' );
+			$GLOBALS['post'] = $original_post;
+		}
+	}
+
+	/**
+	 * Supply separate-tree rendering combinations. / 別ツリーの描画経路と条件の組み合わせを返す。
+	 *
+	 * @return array Test cases. / テストケース。
+	 */
+	public function provide_separate_tree_combinations() {
+		$cases = array();
+		foreach ( array( 'query', 'post-content', 'block', 'do-blocks' ) as $route ) {
+			foreach ( array( true, false ) as $outer_matches ) {
+				foreach ( array( true, false ) as $inner_matches ) {
+					foreach ( array( true, false ) as $outer_else ) {
+						foreach ( array( true, false ) as $inner_else ) {
+							$name = sprintf( '%s 外側条件%d 内側条件%d 外側else%d 内側else%d', $route, $outer_matches, $inner_matches, $outer_else, $inner_else );
+							$cases[ $name ] = array( $route, $outer_matches, $inner_matches, $outer_else, $inner_else );
+						}
+					}
+				}
+			}
+		}
+		return $cases;
+	}
+
+	/**
 	 * Keep standalone saved output byte-for-byte compatible. / 入れ子でない保存済み出力の完全一致を確認する。
 	 */
 	public function test_vk_dynamic_if_block_render_standalone() {
@@ -118,6 +187,46 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 					}
 				}
 			}
+		}
+	}
+
+	/**
+	 * Identify direct else blocks independently of authored HTML. / 投稿中の HTML と直下の else ブロックを区別する。
+	 */
+	public function test_vk_dynamic_if_block_render_direct_else() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$main = '<p>vk-dynamic-if-else-block</p><div class="vk-dynamic-if-else-block">authored</div>';
+		foreach ( array( 'conditions', 'legacy', 'request' ) as $mode ) {
+			foreach ( array( true, false ) as $matches ) {
+				foreach ( array( true, false ) as $has_else ) {
+					$markup = $this->build_saved_block( $this->build_attributes( $matches, $mode ), $main, $has_else ? '<p>fallback</p>' : null );
+					$expected = $matches ? $main : ( $has_else ? '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>' : '' );
+					$this->assertSame( $expected, do_blocks( $markup ), $mode . ' 本文と直下の else の識別' );
+				}
+			}
+		}
+		// The deprecated saved wrapper still belongs to a direct else block. / 旧保存形式の外枠も直下の else ブロックに属する。
+		$labelled = '<!-- wp:vk-blocks/dynamic-if-else --><div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__label"><span>Else</span></div><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div><!-- /wp:vk-blocks/dynamic-if-else -->';
+		$this->assertSame( '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__label"><span>Else</span></div><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>', do_blocks( $this->build_saved_block( $this->build_attributes( false ), '<p>main</p>' . $labelled ) ) );
+	}
+
+	/**
+	 * Render nested choices through a filtered group. / フィルタ付きグループを経由した入れ子の表示判定を確認する。
+	 */
+	public function test_vk_dynamic_if_block_render_filtered_tree() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$inner = $this->build_saved_block( $this->build_attributes( false ), '<p>inner-main</p>', '<p>inner-else</p>' );
+		$group = '<!-- wp:group --><div class="wp-block-group">' . $inner . '</div><!-- /wp:group -->';
+		$remove_comments = static function ( $content ) {
+			return preg_replace( '/<!--.*?-->/s', '', $content );
+		};
+		add_filter( 'render_block_core/group', $remove_comments );
+		try {
+			$expected = do_blocks( $group );
+			$this->assertStringContainsString( '<p>inner-else</p>', $expected );
+			$this->assertSame( $expected, do_blocks( $this->build_saved_block( $this->build_attributes( true ), $group, '<p>outer-else</p>' ) ) );
+		} finally {
+			remove_filter( 'render_block_core/group', $remove_comments );
 		}
 	}
 
@@ -152,7 +261,7 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Reuse stable cache keys even when nested HTML is protected. / 入れ子を退避しても同じキャッシュキーを使う。
+	 * Reuse stable cache keys when direct else results are marked. / 直下の else を目印化しても同じキャッシュキーを使う。
 	 */
 	public function test_vk_dynamic_if_block_render_nested_cache() {
 		$this->go_to( get_permalink( self::factory()->post->create() ) );
@@ -204,7 +313,7 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	/**
 	 * Preserve authored and previously issued marker text. / 投稿中の目印と以前発行した置換文字列を保持する。
 	 */
-	public function test_vk_dynamic_if_block_protect_nested_content() {
+	public function test_vk_dynamic_if_block_mark_else_content() {
 		$this->go_to( get_permalink( self::factory()->post->create() ) );
 		$authored_token = '<!-- vk-dynamic-if-render-00000000-0000-4000-8000-000000000000 -->';
 		$inner = $this->build_saved_block( $this->build_attributes( true ), '<p>vk-dynamic-if-else-block</p>', '<p>hidden</p>' );
@@ -216,12 +325,13 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 			}
 			return $content;
 		};
-		add_filter( 'render_block_vk-blocks/dynamic-if', $observe_token, PHP_INT_MAX );
+		add_filter( 'render_block_vk-blocks/dynamic-if-else', $observe_token, PHP_INT_MAX );
 		try {
 			$this->assertSame( $authored_token . '<p>vk-dynamic-if-else-block</p><p>after</p>', do_blocks( $markup ) );
 			$this->assertNotSame( '', $issued_token, '実際に発行された置換文字列を取得' );
+			$this->assertMatchesRegularExpression( '/^<!-- vk-dynamic-if-render-[0-9a-f]{32} -->$/', $issued_token );
 		} finally {
-			remove_filter( 'render_block_vk-blocks/dynamic-if', $observe_token, PHP_INT_MAX );
+			remove_filter( 'render_block_vk-blocks/dynamic-if-else', $observe_token, PHP_INT_MAX );
 		}
 		$this->assertSame( $authored_token . '<p>vk-dynamic-if-else-block</p><p>after</p>', do_blocks( $markup ), '再描画で別の置換文字列を使っても投稿中の文字列を保持' );
 		$replay = $this->build_saved_block( $this->build_attributes( true ), $issued_token . $inner . '<p>after</p>', '<p>hidden</p>' );
