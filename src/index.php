@@ -1061,7 +1061,7 @@ function vk_dynamic_if_block_check_days_since_public($method, $value, $refer_fie
     if ($method === 'direct') {
         $days = (int)$value;
         $publish_date = get_post_time('U', true, get_the_ID());
-        return current_time('timestamp') < $publish_date
+        return time() < $publish_date
             + ($days * 86400);
     }
 
@@ -1070,7 +1070,7 @@ function vk_dynamic_if_block_check_days_since_public($method, $value, $refer_fie
         if (is_numeric($refer_value)) {
             $days = (int)$refer_value;
             $publish_date = get_post_time('U', true, get_the_ID());
-            return current_time('timestamp') < $publish_date
+            return time() < $publish_date
                 + ($days * 86400);
         }
     }

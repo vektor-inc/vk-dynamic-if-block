@@ -13,6 +13,75 @@ class VkDynamicIfBlockRenderTest extends WP_UnitTestCase
 {
 
     /**
+     * 公開からの日数条件がサイトのタイムゾーンに左右されないことを確認します。
+     */
+    public function test_days_since_public_uses_utc_across_site_timezones()
+    {
+        $original_timezone_string = get_option('timezone_string');
+        $original_gmt_offset      = get_option('gmt_offset');
+        $days                     = 5;
+        $now                      = time();
+        $near_expiry_post_id      = wp_insert_post(array(
+            'post_status'   => 'publish',
+            'post_title'    => 'Days since public near expiry',
+            'post_date'     => gmdate('Y-m-d H:i:s', $now - ($days * DAY_IN_SECONDS) + HOUR_IN_SECONDS),
+            'post_date_gmt' => gmdate('Y-m-d H:i:s', $now - ($days * DAY_IN_SECONDS) + HOUR_IN_SECONDS),
+        ));
+        $past_expiry_post_id     = wp_insert_post(array(
+            'post_status'   => 'publish',
+            'post_title'    => 'Days since public past expiry',
+            'post_date'     => gmdate('Y-m-d H:i:s', $now - ($days * DAY_IN_SECONDS) - HOUR_IN_SECONDS),
+            'post_date_gmt' => gmdate('Y-m-d H:i:s', $now - ($days * DAY_IN_SECONDS) - HOUR_IN_SECONDS),
+        ));
+
+        $timezone_cases = array(
+            array('UTC', 'UTC'),
+            array('日本時間', 'Asia/Tokyo'),
+            array('UTC−のタイムゾーン', 'America/New_York'),
+        );
+        $actual_results = array();
+
+        try {
+            foreach ($timezone_cases as $timezone_case) {
+                list($timezone_name, $timezone) = $timezone_case;
+                update_option('timezone_string', $timezone);
+
+                foreach (array('direct', 'referCustomField') as $method) {
+                    $refer_field = 'days_since_public_' . $method;
+                    update_post_meta($near_expiry_post_id, $refer_field, (string) $days);
+                    update_post_meta($past_expiry_post_id, $refer_field, (string) $days);
+
+                    $this->go_to(get_permalink($near_expiry_post_id));
+                    $value = 'direct' === $method ? (string) $days : '';
+                    $actual_results[$timezone_name][$method]['期限1時間前は表示'] =
+                        vk_dynamic_if_block_check_days_since_public($method, $value, $refer_field);
+
+                    $this->go_to(get_permalink($past_expiry_post_id));
+                    $actual_results[$timezone_name][$method]['期限1時間後は非表示'] =
+                        ! vk_dynamic_if_block_check_days_since_public($method, $value, $refer_field);
+                }
+            }
+        } finally {
+            update_option('timezone_string', $original_timezone_string);
+            update_option('gmt_offset', $original_gmt_offset);
+            wp_delete_post($near_expiry_post_id, true);
+            wp_delete_post($past_expiry_post_id, true);
+        }
+
+        $expected_results = array();
+        foreach ($timezone_cases as $timezone_case) {
+            list($timezone_name) = $timezone_case;
+            foreach (array('direct', 'referCustomField') as $method) {
+                $expected_results[$timezone_name][$method] = array(
+                    '期限1時間前は表示' => true,
+                    '期限1時間後は非表示' => true,
+                );
+            }
+        }
+        $this->assertSame($expected_results, $actual_results, '公開からの日数条件は全タイムゾーンでUTC基準で判定');
+    }
+
+    /**
      * テストで利用するユーザーの配列
      *
      * @var array
