@@ -431,14 +431,12 @@ function vk_dynamic_if_block_render_old_attributes($attributes, $content)
 /**
  * Build the cache key for the display judgement.
  *
- * The key is built from the block attributes, the block content, the current post and the
- * queried object. Note that pages where both get_the_ID() and get_queried_object_id() are
- * unavailable (search results, 404, post type archives, etc.) produce the same key.
- *
- * 表示判定の結果をキャッシュするためのキーを組み立てる。
- * ブロックの属性・中身・表示中の投稿・クエリ対象から組み立てる。
- * ただし get_the_ID() と get_queried_object_id() のどちらも得られないページ
- * （検索結果・404・投稿タイプアーカイブなど）同士では同じキーになる点に注意。
+ * Built from the block attributes and content, current post ID, queried object ID and class,
+ * query variables with database placeholders restored, and page type flags.
+ * Each value is a separate item so that IDs such as 1 + 23 and 12 + 3 do not collide.
+ * ブロックの属性・中身、表示中の投稿 ID、クエリ対象の ID とクラス名、
+ * データベースの置換文字列を元に戻したクエリ変数、ページ種別から作る。
+ * ID は連結せず項目ごとに分け、1 と 23・12 と 3 が同じにならないようにする。
  *
  * @param array  $attributes Block attributes. / ブロックの属性。
  * @param string $content    Block content. / ブロックの中身。
@@ -448,7 +446,40 @@ function vk_dynamic_if_block_render_old_attributes($attributes, $content)
  */
 function vk_dynamic_if_block_get_cache_key($attributes, $content, $prefix)
 {
-    return $prefix . md5(serialize($attributes) . serialize($content) . get_the_ID() . get_queried_object_id());
+    global $wp_query, $wpdb;
+
+    // Restore percent signs so request-specific placeholders do not change the cache key.
+    // リクエスト固有の置換文字列で保存鍵が変わらないよう、パーセント記号に戻す。
+    $query_vars = $wp_query->query_vars;
+    $placeholder = $wpdb->placeholder_escape();
+    array_walk_recursive(
+        $query_vars,
+        static function (&$value) use ($wpdb, $placeholder) {
+            if (is_string($value) && false !== strpos($value, $placeholder)) {
+                $value = $wpdb->remove_placeholder_escape($value);
+            }
+        }
+    );
+
+    $queried_object = get_queried_object();
+    // IDs alone collide on ID-less pages and between different object types.
+    // IDだけでは、IDのないページや異なるオブジェクト種別の間で衝突する。
+    $context = array(
+        'post_id' => get_the_ID(),
+        'queried_object_id' => get_queried_object_id(),
+        'queried_object_class' => is_object($queried_object) ? get_class($queried_object) : '',
+        'query_vars' => $query_vars,
+        'page_type_flags' => array(
+            'is_front_page' => is_front_page(),
+            'is_home' => is_home(),
+            'is_singular' => is_singular(),
+            'is_archive' => is_archive(),
+            'is_search' => is_search(),
+            'is_404' => is_404(),
+        ),
+    );
+
+    return $prefix . md5(serialize(array($attributes, $content, $context)));
 }
 
 /**
