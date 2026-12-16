@@ -1,0 +1,230 @@
+<?php
+/**
+ * Nested Dynamic If rendering tests. / 入れ子の Dynamic If の描画テスト。
+ *
+ * @package vektor-inc/vk-dynamic-if-block
+ */
+
+/**
+ * Verify saved nested branches and output compatibility. / 保存済みの入れ子の分岐と出力互換を確認する。
+ */
+class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
+
+	/**
+	 * Build saved markup without invoking the renderer. / 描画せずに保存形式を組み立てる。
+	 *
+	 * @param array  $attributes Block attributes. / ブロック属性。
+	 * @param string $main Main markup. / 本文。
+	 * @param string $else Else markup, or null. / else の本文。null は else なし。
+	 * @param string $class_name Else wrapper class. / else の外枠クラス。
+	 * @return string Saved markup. / 保存形式。
+	 */
+	private function build_saved_block( $attributes, $main, $else = null, $class_name = 'vk-dynamic-if-else-block' ) {
+		if ( null !== $else ) {
+			$main .= '<!-- wp:vk-blocks/dynamic-if-else --><div class="' . $class_name . '"><div class="' . $class_name . '__content">' . $else . '</div></div><!-- /wp:vk-blocks/dynamic-if-else -->';
+		}
+		return '<!-- wp:vk-blocks/dynamic-if ' . wp_json_encode( $attributes ) . ' -->' . $main . '<!-- /wp:vk-blocks/dynamic-if -->';
+	}
+
+	/**
+	 * Build attributes for a matching or nonmatching condition. / 条件の成立・不成立に対応する属性を作る。
+	 *
+	 * @param bool   $matches Whether the condition matches. / 条件が成立するか。
+	 * @param string $mode Attribute format. / 属性の形式。
+	 * @return array Block attributes. / ブロック属性。
+	 */
+	private function build_attributes( $matches, $mode = 'conditions' ) {
+		$page_type = $matches ? 'is_single' : 'is_page';
+		$condition = array( 'type' => 'pageType', 'values' => array( 'ifPageType' => $page_type ) );
+		if ( 'legacy' === $mode ) {
+			return array( 'ifPageType' => $page_type );
+		}
+		if ( 'groups' === $mode ) {
+			return array( 'conditions' => array(), 'groups' => array( array( 'conditions' => array( $condition ) ) ) );
+		}
+		if ( 'none' === $mode ) {
+			return array( 'conditions' => array(), 'groups' => array() );
+		}
+		if ( 'request' === $mode ) {
+			return array( 'conditions' => array( array( 'type' => 'language', 'values' => array( 'ifLanguage' => $matches ? get_locale() : 'zz_ZZ' ) ) ) );
+		}
+		return array( 'conditions' => array( $condition ) );
+	}
+
+	/**
+	 * Render all two-level condition/else combinations twice. / 2段の条件・else の全組み合わせを2回描画する。
+	 *
+	 * @dataProvider provide_nested_combinations
+	 * @param bool   $outer_matches Outer condition. / 外側の条件。
+	 * @param bool   $inner_matches Inner condition. / 内側の条件。
+	 * @param bool   $outer_else Outer else presence. / 外側の else の有無。
+	 * @param bool   $inner_else Inner else presence. / 内側の else の有無。
+	 * @param string $outer_mode Outer attribute format. / 外側の属性形式。
+	 * @param string $inner_mode Inner attribute format. / 内側の属性形式。
+	 */
+	public function test_vk_dynamic_if_block_render_nested( $outer_matches, $inner_matches, $outer_else, $inner_else, $outer_mode, $inner_mode ) {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$inner = $this->build_saved_block( $this->build_attributes( $inner_matches, $inner_mode ), '<p>inner-main</p>', $inner_else ? '<p>inner-else</p>' : null );
+		$markup = $this->build_saved_block( $this->build_attributes( $outer_matches, $outer_mode ), '<p>outer-before</p>' . $inner . '<p>outer-after</p>', $outer_else ? '<p>outer-else</p>' : null );
+		$inner_output = $inner_matches ? '<p>inner-main</p>' : ( $inner_else ? '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>inner-else</p></div></div>' : '' );
+		$expected = $outer_matches ? '<p>outer-before</p>' . $inner_output . '<p>outer-after</p>' : ( $outer_else ? '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>outer-else</p></div></div>' : '' );
+		$this->assertSame( $expected, do_blocks( $markup ) );
+		$this->assertSame( $expected, do_blocks( $markup ), '同じページの2回目の描画' );
+	}
+
+	/**
+	 * Supply condition and else combinations. / 条件と else の組み合わせを返す。
+	 *
+	 * @return array Test cases. / テストケース。
+	 */
+	public function provide_nested_combinations() {
+		$cases = array();
+		foreach ( array( 'conditions', 'legacy', 'request' ) as $outer_mode ) {
+			foreach ( array( 'conditions', 'legacy', 'request' ) as $inner_mode ) {
+				foreach ( array( true, false ) as $outer_matches ) {
+					foreach ( array( true, false ) as $inner_matches ) {
+						foreach ( array( true, false ) as $outer_else ) {
+							foreach ( array( true, false ) as $inner_else ) {
+								$name = sprintf( '%s/%s 外側条件%d 内側条件%d 外側else%d 内側else%d', $outer_mode, $inner_mode, $outer_matches, $inner_matches, $outer_else, $inner_else );
+								$cases[ $name ] = array( $outer_matches, $inner_matches, $outer_else, $inner_else, $outer_mode, $inner_mode );
+							}
+						}
+					}
+				}
+			}
+		}
+		return $cases;
+	}
+
+	/**
+	 * Keep standalone saved output byte-for-byte compatible. / 入れ子でない保存済み出力の完全一致を確認する。
+	 */
+	public function test_vk_dynamic_if_block_render_standalone() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		foreach ( array( 'conditions', 'legacy', 'groups', 'none' ) as $mode ) {
+			foreach ( array( true, false ) as $matches ) {
+				foreach ( array( 'vk-dynamic-if-else-block', 'wp-block-vk-blocks-dynamic-if-else' ) as $class_name ) {
+					foreach ( array( null, '', "<p>else 日本語 &amp; spaces</p>\n" ) as $else ) {
+						$main = "\n<p>main &amp; 日本語</p>\n";
+						$else_output = null === $else ? '' : '<div class="' . $class_name . '"><div class="' . $class_name . '__content">' . $else . '</div></div>';
+						$expected = $matches ? $main : $else_output;
+						if ( 'groups' === $mode ) {
+							$expected = $matches ? $main . $else_output : '';
+						} elseif ( 'none' === $mode ) {
+							$expected = $main . $else_output;
+						}
+						$markup = $this->build_saved_block( $this->build_attributes( $matches, $mode ), $main, $else, $class_name );
+						$this->assertSame( $expected, do_blocks( $markup ), $mode . ' 入れ子なしの出力' );
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Cover retained else wrappers, deeper branches and siblings. / 残る else 外枠・深い分岐・兄弟を確認する。
+	 */
+	public function test_vk_dynamic_if_block_render_nested_branches() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$yes = $this->build_attributes( true );
+		$no = $this->build_attributes( false );
+		$else_output = '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>';
+		$inner = $this->build_saved_block( $no, '<p>hidden</p>', '<p>fallback</p>' );
+		$legacy_inner = $this->build_saved_block( $no, '<p>hidden</p>', '<p>fallback</p>', 'wp-block-vk-blocks-dynamic-if-else' );
+		$cases = array(
+			'3段の本文' => array( $this->build_saved_block( $yes, $this->build_saved_block( $yes, $inner ) ), $else_output ),
+			'else の中の入れ子' => array( $this->build_saved_block( $no, '<p>hidden</p>', $inner ), '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content">' . $else_output . '</div></div>' ),
+			'else の中の成立する入れ子' => array( $this->build_saved_block( $no, '<p>hidden</p>', $this->build_saved_block( $yes, '<p>visible</p>', '<p>hidden</p>' ) ), '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>visible</p></div></div>' ),
+			'複数の内側ブロック' => array( $this->build_saved_block( $yes, $inner . '<p>between</p>' . $inner . '<p>after</p>', '<p>hidden</p>' ), $else_output . '<p>between</p>' . $else_output . '<p>after</p>' ),
+			'旧形式の内側 else' => array( $this->build_saved_block( $yes, $legacy_inner . '<p>after</p>' ), '<div class="wp-block-vk-blocks-dynamic-if-else"><div class="wp-block-vk-blocks-dynamic-if-else__content"><p>fallback</p></div></div><p>after</p>' ),
+			'旧形式の内側 else を外側で非表示' => array( $this->build_saved_block( $no, $legacy_inner ), '' ),
+			'グループ経由の入れ子' => array( $this->build_saved_block( $yes, '<!-- wp:group --><div class="wp-block-group">' . $inner . '</div><!-- /wp:group -->', '<p>hidden</p>' ), do_blocks( '<!-- wp:group --><div class="wp-block-group">' . $else_output . '</div><!-- /wp:group -->' ) ),
+		);
+		foreach ( array( 'groups', 'none' ) as $mode ) {
+			$passthrough = $this->build_saved_block( $this->build_attributes( true, $mode ), '<p>main</p>', '<p>fallback</p>' );
+			$cases[ $mode . ' 内側の出力を保持' ] = array( $this->build_saved_block( $yes, $passthrough . '<p>after</p>', '<p>hidden</p>' ), '<p>main</p>' . $else_output . '<p>after</p>' );
+			$cases[ $mode . ' 内側の else を外側で非表示' ] = array( $this->build_saved_block( $no, $passthrough ), '' );
+		}
+		foreach ( $cases as $name => $case ) {
+			$this->assertSame( $case[1], do_blocks( $case[0] ), $name );
+			$this->assertSame( $case[1], do_blocks( $case[0] ), $name . ' 2回目' );
+		}
+	}
+
+	/**
+	 * Reuse stable cache keys even when nested HTML is protected. / 入れ子を退避しても同じキャッシュキーを使う。
+	 */
+	public function test_vk_dynamic_if_block_render_nested_cache() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		foreach ( array( 'conditions', 'legacy' ) as $mode ) {
+			wp_cache_flush();
+			$attributes = $this->build_attributes( true, $mode );
+			$inner = $this->build_saved_block( $this->build_attributes( false ), '<p>hidden</p>', '<p>inner-else</p>' );
+			$markup = $this->build_saved_block( $attributes, $inner, '<p>outer-else</p>' );
+			$this->assertSame( '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>inner-else</p></div></div>', do_blocks( $markup ) );
+			$cache = $GLOBALS['wp_object_cache']->cache['vk_dynamic_if_block'];
+			$this->assertCount( 2, $cache, $mode . ' 内側・外側の判定を保存' );
+			$key = array_search( 'true', $cache, true );
+			$this->assertNotFalse( $key );
+			$this->assertSame( 'true', wp_cache_get( $key, 'vk_dynamic_if_block' ), $mode . ' 退避前のHTMLで保存' );
+			// Reverse the cached judgement to prove the second render reads it. / 2回目がキャッシュを読むことを逆の判定値で確認する。
+			wp_cache_set( $key, 'false', 'vk_dynamic_if_block', 60 );
+			$this->assertSame( '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>outer-else</p></div></div>', do_blocks( $markup ), $mode . ' キャッシュ経由で外側の else を表示' );
+			$this->assertSame( array_keys( $cache ), array_keys( $GLOBALS['wp_object_cache']->cache['vk_dynamic_if_block'] ), $mode . ' 2回目も同じキーを使用' );
+			wp_cache_delete( $key, 'vk_dynamic_if_block' );
+		}
+	}
+
+	/**
+	 * Exercise every three-level branch choice. / 3段のすべての分岐を確認する。
+	 */
+	public function test_vk_dynamic_if_block_render_three_levels() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$prefix = '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content">';
+		foreach ( array( true, false ) as $outer_matches ) {
+			foreach ( array( true, false ) as $middle_matches ) {
+				foreach ( array( true, false ) as $inner_matches ) {
+					foreach ( array( true, false ) as $middle_in_main ) {
+						foreach ( array( true, false ) as $inner_in_main ) {
+							$inner = $this->build_saved_block( $this->build_attributes( $inner_matches ), '<p>leaf-main</p>', '<p>leaf-else</p>' );
+							$inner_output = $inner_matches ? '<p>leaf-main</p>' : $prefix . '<p>leaf-else</p></div></div>';
+							$middle = $this->build_saved_block( $this->build_attributes( $middle_matches ), $inner_in_main ? $inner : '<p>middle-main</p>', $inner_in_main ? '<p>middle-else</p>' : $inner );
+							$middle_output = $middle_matches ? ( $inner_in_main ? $inner_output : '<p>middle-main</p>' ) : $prefix . ( $inner_in_main ? '<p>middle-else</p>' : $inner_output ) . '</div></div>';
+							$markup = $this->build_saved_block( $this->build_attributes( $outer_matches ), $middle_in_main ? $middle : '<p>outer-main</p>', $middle_in_main ? '<p>outer-else</p>' : $middle );
+							$expected = $outer_matches ? ( $middle_in_main ? $middle_output : '<p>outer-main</p>' ) : $prefix . ( $middle_in_main ? '<p>outer-else</p>' : $middle_output ) . '</div></div>';
+							$this->assertSame( $expected, do_blocks( $markup ) );
+							$this->assertSame( $expected, do_blocks( $markup ), '3段の2回目の描画' );
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Preserve authored and previously issued marker text. / 投稿中の目印と以前発行した置換文字列を保持する。
+	 */
+	public function test_vk_dynamic_if_block_protect_nested_content() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$authored_token = '<!-- vk-dynamic-if-render-00000000-0000-4000-8000-000000000000 -->';
+		$inner = $this->build_saved_block( $this->build_attributes( true ), '<p>vk-dynamic-if-else-block</p>', '<p>hidden</p>' );
+		$markup = $this->build_saved_block( $this->build_attributes( true ), $authored_token . $inner . '<p>after</p>', '<p>hidden</p>' );
+		$issued_token = '';
+		$observe_token = static function ( $content ) use ( &$issued_token ) {
+			if ( 0 === strpos( $content, '<!-- vk-dynamic-if-render-' ) && '' === $issued_token ) {
+				$issued_token = $content;
+			}
+			return $content;
+		};
+		add_filter( 'render_block_vk-blocks/dynamic-if', $observe_token, PHP_INT_MAX );
+		try {
+			$this->assertSame( $authored_token . '<p>vk-dynamic-if-else-block</p><p>after</p>', do_blocks( $markup ) );
+			$this->assertNotSame( '', $issued_token, '実際に発行された置換文字列を取得' );
+		} finally {
+			remove_filter( 'render_block_vk-blocks/dynamic-if', $observe_token, PHP_INT_MAX );
+		}
+		$this->assertSame( $authored_token . '<p>vk-dynamic-if-else-block</p><p>after</p>', do_blocks( $markup ), '再描画で別の置換文字列を使っても投稿中の文字列を保持' );
+		$replay = $this->build_saved_block( $this->build_attributes( true ), $issued_token . $inner . '<p>after</p>', '<p>hidden</p>' );
+		$this->assertSame( $issued_token . '<p>vk-dynamic-if-else-block</p><p>after</p>', do_blocks( $replay ), '別の描画の置換文字列では他のブロックの内容を復元しない' );
+	}
+}

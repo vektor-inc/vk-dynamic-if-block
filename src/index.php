@@ -13,14 +13,89 @@
 use VektorInc\VK_Helpers\VkHelpers;
 
 /**
- * Block Render function
+ * Pass a private rendering scope through intervening blocks. / 間のブロックを経由して描画用の領域を渡す。
  *
- * @param array  $attributes Block attributes.
- * @param string $content    Block content.
- *
- * @return string Rendered content.
+ * @param array         $context Block context. / ブロックのコンテキスト。
+ * @param array         $parsed_block Parsed block. / 解析済みブロック。
+ * @param WP_Block|null $parent_block Parent instance. / 親のインスタンス。
+ * @return array Context with the nearest Dynamic If scope. / 直近の Dynamic If の領域を含むコンテキスト。
  */
-function vk_dynamic_if_block_render($attributes, $content)
+function vk_dynamic_if_block_set_render_scope( $context, $parsed_block, $parent_block = null ) {
+	// A child must never reuse its ancestor's own child scope. / 子自身の退避領域に祖先の領域を流用しない。
+	unset( $context['vk_dynamic_if_children'] );
+	if ( $parent_block instanceof WP_Block ) {
+		if ( 'vk-blocks/dynamic-if' === $parent_block->name ) {
+			if ( ! isset( $parent_block->context['vk_dynamic_if_children'] ) ) {
+				$parent_block->context['vk_dynamic_if_children'] = (object) array(
+					'replacements' => array(),
+					'source'       => serialize( $parent_block->parsed_block ),
+				);
+			}
+			$context['vk_dynamic_if_parent'] = $parent_block->context['vk_dynamic_if_children'];
+		} elseif ( isset( $parent_block->context['vk_dynamic_if_parent'] ) ) {
+			$context['vk_dynamic_if_parent'] = $parent_block->context['vk_dynamic_if_parent'];
+		}
+	}
+	return $context;
+}
+add_filter( 'render_block_context', 'vk_dynamic_if_block_set_render_scope', 10, 3 );
+
+/**
+ * Protect a nested result until its parent has selected a branch. / 親の分岐選択が済むまで入れ子の描画結果を退避する。
+ *
+ * @param string   $content Rendered HTML. / 描画済み HTML。
+ * @param array    $parsed_block Parsed block. / 解析済みブロック。
+ * @param WP_Block $block Rendered instance. / 描画したインスタンス。
+ * @return string HTML or a private replacement token. / HTML または専用の置換文字列。
+ */
+function vk_dynamic_if_block_protect_nested_content( $content, $parsed_block, $block ) {
+	if ( '' === $content || ! isset( $block->context['vk_dynamic_if_parent'] ) ) {
+		return $content;
+	}
+
+	$scope = $block->context['vk_dynamic_if_parent'];
+	// Only server-issued tokens are restored; authored strings cannot select another branch.
+	// サーバー発行の文字列だけを復元し、投稿中の文字列による別ブロックの分岐変更を防ぐ。
+	do {
+		$token = '<!-- vk-dynamic-if-render-' . wp_generate_uuid4() . ' -->';
+	} while ( isset( $scope->replacements[ $token ] ) || false !== strpos( $scope->source, $token ) || false !== strpos( $content, $token ) );
+	$scope->replacements[ $token ] = $content;
+	return $token;
+}
+add_filter( 'render_block_vk-blocks/dynamic-if', 'vk_dynamic_if_block_protect_nested_content', PHP_INT_MAX, 3 );
+
+/**
+ * Select a branch before restoring nested results. / 入れ子の描画結果を復元する前に分岐を選ぶ。
+ *
+ * @param array         $attributes Block attributes. / ブロック属性。
+ * @param string        $content Block content. / ブロックの中身。
+ * @param WP_Block|null $block Rendered instance, if available. / 描画するインスタンス。直接呼び出す場合は省略可。
+ * @return string Rendered HTML. / 描画済み HTML。
+ */
+function vk_dynamic_if_block_render( $attributes, $content, $block = null ) {
+	$replacements = array();
+	if ( $block instanceof WP_Block && isset( $block->context['vk_dynamic_if_children'] ) ) {
+		$replacements = $block->context['vk_dynamic_if_children']->replacements;
+		unset( $block->context['vk_dynamic_if_children'] );
+	}
+
+	// Random tokens must not enter persistent cache keys. / ランダムな置換文字列を永続キャッシュのキーに含めない。
+	$cache_content = strtr( $content, $replacements );
+	$result        = vk_dynamic_if_block_render_attributes( $attributes, $content, $cache_content );
+	return strtr( $result, $replacements );
+}
+
+/**
+ * Block Render function
+ * 属性に応じてブロックの表示を判定する。
+ *
+ * @param array       $attributes Block attributes. / ブロック属性。
+ * @param string      $content Block content. / ブロックの中身。
+ * @param string|null $cache_content Unprotected HTML for cache keys. / キャッシュキー用の退避前の HTML。
+ *
+ * @return string Rendered content. / 描画した内容。
+ */
+function vk_dynamic_if_block_render_attributes($attributes, $content, $cache_content = null)
 {
     $attributes_default = array(
         'ifPageType'                => 'none',
@@ -90,7 +165,8 @@ function vk_dynamic_if_block_render($attributes, $content)
     if ($has_old_attributes) {
         return vk_dynamic_if_block_render_old_attributes(
             $attributes,
-            $content
+            $content,
+            $cache_content
         );
     }
 
@@ -98,7 +174,8 @@ function vk_dynamic_if_block_render($attributes, $content)
     if (! empty($attributes['conditions'])) {
         return vk_dynamic_if_block_render_conditions(
             $attributes,
-            $content
+            $content,
+            $cache_content
         );
     }
 
@@ -165,13 +242,15 @@ function vk_dynamic_if_block_render_groups($attributes, $content)
 
 /**
  * Render the dynamic if block with conditions.
+ * 条件配列に従って Dynamic If を描画する。
  *
- * @param array  $attributes Block attributes.
- * @param string $content    Block content.
+ * @param array       $attributes Block attributes. / ブロック属性。
+ * @param string      $content Block content. / ブロックの中身。
+ * @param string|null $cache_content Unprotected HTML for cache keys. / キャッシュキー用の退避前の HTML。
  *
- * @return string Rendered content.
+ * @return string Rendered content. / 描画した内容。
  */
-function vk_dynamic_if_block_render_conditions($attributes, $content)
+function vk_dynamic_if_block_render_conditions($attributes, $content, $cache_content = null)
 {
     if (empty($attributes['conditions'])) {
         return $content;
@@ -184,7 +263,7 @@ function vk_dynamic_if_block_render_conditions($attributes, $content)
     $cache_key = '';
     if (! $skip_cache) {
         // 条件評価の結果をキャッシュするためのキーを生成
-        $cache_key = vk_dynamic_if_block_get_cache_key($attributes, $content, 'vk_dynamic_if_block_');
+        $cache_key = vk_dynamic_if_block_get_cache_key($attributes, $cache_content ?? $content, 'vk_dynamic_if_block_');
 
         // キャッシュから結果を取得
         $cached_result = wp_cache_get($cache_key, 'vk_dynamic_if_block');
@@ -257,13 +336,15 @@ function vk_dynamic_if_block_render_conditions($attributes, $content)
 
 /**
  * Render the dynamic if block with old attributes structure.
+ * 旧属性に従って Dynamic If を描画する。
  *
- * @param array  $attributes Block attributes.
- * @param string $content    Block content.
+ * @param array       $attributes Block attributes. / ブロック属性。
+ * @param string      $content Block content. / ブロックの中身。
+ * @param string|null $cache_content Unprotected HTML for cache keys. / キャッシュキー用の退避前の HTML。
  *
- * @return string Rendered content.
+ * @return string Rendered content. / 描画した内容。
  */
-function vk_dynamic_if_block_render_old_attributes($attributes, $content)
+function vk_dynamic_if_block_render_old_attributes($attributes, $content, $cache_content = null)
 {
     // Conditions that depend on per-request state must not be cached across requests.
     // リクエストごとに変わる状態に依存する条件は、リクエストをまたいでキャッシュしてはいけない
@@ -272,7 +353,7 @@ function vk_dynamic_if_block_render_old_attributes($attributes, $content)
     $cache_key = '';
     if (! $skip_cache) {
         // 条件評価の結果をキャッシュするためのキーを生成
-        $cache_key = vk_dynamic_if_block_get_cache_key($attributes, $content, 'vk_dynamic_if_block_old_');
+        $cache_key = vk_dynamic_if_block_get_cache_key($attributes, $cache_content ?? $content, 'vk_dynamic_if_block_old_');
 
         // キャッシュから結果を取得
         $cached_result = wp_cache_get($cache_key, 'vk_dynamic_if_block');
