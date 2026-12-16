@@ -1448,7 +1448,62 @@ function vk_dynamic_if_block_is_block_type_template_supported($wp_version, $gute
 }
 
 /**
- * Set localize script data.
+ * Prepare language choices, caching valid lists for three hours and failures for 15 minutes.
+ * 有効な一覧を3時間、取得失敗を15分保存して、言語の選択肢を組み立てる。
+ *
+ * @return array Language labels and values. / 言語の表示名と値。
+ */
+function vk_dynamic_if_block_prepare_language_options() {
+	$defaults = array(
+		array( 'label' => __( 'Unspecified', 'vk-dynamic-if-block' ), 'value' => '' ),
+		array( 'label' => 'English (United States)', 'value' => 'en_US' ),
+	);
+	$cache_key  = 'vk_dynamic_if_block_languages';
+	$languages  = get_site_transient( $cache_key );
+	$cache_miss = false === $languages;
+
+	// Keep the unversioned endpoint so WordPress updates do not change the choices.
+	// WordPressの更新による選択肢の変化を防ぐため、バージョン指定のない取得先を使う。
+	if ( $cache_miss ) {
+		$response = wp_remote_get( 'https://api.wordpress.org/translations/core/1.0/' );
+		$languages = null;
+		if ( ! is_wp_error( $response ) && 200 === wp_remote_retrieve_response_code( $response ) ) {
+			$body      = json_decode( wp_remote_retrieve_body( $response ), true );
+			$languages = is_array( $body ) && isset( $body['translations'] ) ? $body['translations'] : null;
+		}
+	}
+
+	// Validate both cached values and API responses before building any choices.
+	// 壊れた保存値や応答でエラーにならないよう、選択肢を追加する前に全項目を検証する。
+	$options = null;
+	if ( is_array( $languages ) ) {
+		$options = $defaults;
+		foreach ( $languages as $language ) {
+			if (
+				! is_array( $language ) || ! isset( $language['native_name'], $language['language'] )
+				|| ! is_string( $language['native_name'] ) || ! is_string( $language['language'] )
+			) {
+				$options = null;
+				break;
+			}
+			$options[] = array( 'label' => $language['native_name'], 'value' => $language['language'] );
+		}
+	}
+
+	// Cache failures briefly so blocked requests do not delay every editor load.
+	// 外部へ通信できない環境で毎回エディタが待たされないよう、失敗も短時間保存する。
+	if ( $cache_miss ) {
+		if ( null === $options ) {
+			set_site_transient( $cache_key, array(), 15 * MINUTE_IN_SECONDS );
+		} else {
+			set_site_transient( $cache_key, $languages, 3 * HOUR_IN_SECONDS );
+		}
+	}
+	return null === $options ? $defaults : $options;
+}
+
+/**
+ * Set localize script data. / エディタのスクリプトに渡すデータを設定する。
  *
  * @return void
  */
@@ -1474,22 +1529,7 @@ function vk_dynamic_if_block_set_localize_script()
     }
 
     // 言語オプション
-    $language_options = [
-        ['label' => __('Unspecified', 'vk-dynamic-if-block'), 'value' => ''],
-        ['label' => 'English (United States)', 'value' => 'en_US']
-    ];
-
-    $response = wp_remote_get('https://api.wordpress.org/translations/core/1.0/');
-    if (!is_wp_error($response)) {
-        $response_body = wp_remote_retrieve_body($response);
-        $languages = json_decode($response_body, true)['translations'] ?? [];
-        foreach ($languages as $lang) {
-            $language_options[] = [
-                'label' => $lang['native_name'],
-                'value' => $lang['language']
-            ];
-        }
-    }
+    $language_options = vk_dynamic_if_block_prepare_language_options();
 
     // ユーザーオプション
 	$user_options = [
