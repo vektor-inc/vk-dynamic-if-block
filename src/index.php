@@ -13,29 +13,32 @@
 use VektorInc\VK_Helpers\VkHelpers;
 
 /**
- * Share a scope only with direct else children. / 直下の else ブロックだけにスコープを渡す。
+ * Share an else scope through descendants of the same Dynamic If. / 同じ Dynamic If の子孫に else のスコープを渡す。
  *
  * @param array         $context Block context. / ブロックのコンテキスト。
  * @param array         $parsed_block Parsed block. / 解析済みブロック。
  * @param WP_Block|null $parent_block Parent instance. / 親のインスタンス。
- * @return array Context for the direct else block. / 直下の else 用コンテキスト。
+ * @return array Context with the owning Dynamic If scope. / 所属する Dynamic If のスコープを含むコンテキスト。
  */
 function vk_dynamic_if_block_set_render_scope( $context, $parsed_block, $parent_block = null ) {
 	unset( $context['vk_dynamic_if_else_scope'], $context['vk_dynamic_if_own_else_scope'] );
-	if ( $parent_block instanceof WP_Block
-		&& 'vk-blocks/dynamic-if' === $parent_block->name
-		&& 'vk-blocks/dynamic-if-else' === $parsed_block['blockName'] ) {
+	if ( ! ( $parent_block instanceof WP_Block ) || 'vk-blocks/dynamic-if' === $parsed_block['blockName'] ) {
+		return $context;
+	}
+	if ( 'vk-blocks/dynamic-if' === $parent_block->name ) {
 		if ( ! isset( $parent_block->context['vk_dynamic_if_own_else_scope'] ) ) {
 			$parent_block->context['vk_dynamic_if_own_else_scope'] = (object) array( 'replacements' => array() );
 		}
 		$context['vk_dynamic_if_else_scope'] = $parent_block->context['vk_dynamic_if_own_else_scope'];
+	} elseif ( 'vk-blocks/dynamic-if-else' !== $parent_block->name && isset( $parent_block->context['vk_dynamic_if_else_scope'] ) ) {
+		$context['vk_dynamic_if_else_scope'] = $parent_block->context['vk_dynamic_if_else_scope'];
 	}
 	return $context;
 }
 add_filter( 'render_block_context', 'vk_dynamic_if_block_set_render_scope', 10, 3 );
 
 /**
- * Replace a direct else result with a scoped marker. / 直下の else の描画結果をスコープ内の目印に置き換える。
+ * Replace an owned else result with a scoped marker. / 所属する else の描画結果をスコープ内の目印に置き換える。
  *
  * @param string   $content Rendered HTML. / 描画済み HTML。
  * @param array    $parsed_block Parsed block. / 解析済みブロック。
@@ -52,13 +55,15 @@ function vk_dynamic_if_block_mark_else_content( $content, $parsed_block, $block 
 	do {
 		$token = '<!-- vk-dynamic-if-render-' . bin2hex( random_bytes( 16 ) ) . ' -->';
 	} while ( isset( $scope->replacements[ $token ] ) || false !== strpos( $content, $token ) );
-	$scope->replacements[ $token ] = $content;
-	return $token;
+	// Keep leading whitespace before the marker boundary. / 先頭の空白を目印の切れ目より前に残す。
+	$whitespace_length = strspn( $content, " \t\n\r\f\v" );
+	$scope->replacements[ $token ] = substr( $content, $whitespace_length );
+	return substr( $content, 0, $whitespace_length ) . $token;
 }
 add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_else_content', PHP_INT_MAX, 3 );
 
 /**
- * Select a branch using the direct else marker. / 直下の else の目印で分岐を選ぶ。
+ * Select a branch using the owned else marker. / 所属する else の目印で分岐を選ぶ。
  *
  * @param array         $attributes Block attributes. / ブロック属性。
  * @param string        $content Block content. / ブロックの中身。
@@ -90,7 +95,7 @@ function vk_dynamic_if_block_render( $attributes, $content, $block = null ) {
  * @param array       $attributes Block attributes. / ブロック属性。
  * @param string      $content Block content. / ブロックの中身。
  * @param string|null $cache_content Unprotected HTML for cache keys. / キャッシュキー用の退避前の HTML。
- * @param string|null $else_marker Direct else marker, empty if absent, null for legacy lookup. / 直下の else の目印。空は else なし、null は旧検索。
+ * @param string|null $else_marker Owned else marker, empty if absent, null for legacy lookup. / 所属する else の目印。空は else なし、null は旧検索。
  *
  * @return string Rendered content. / 描画した内容。
  */
@@ -248,7 +253,7 @@ function vk_dynamic_if_block_render_groups($attributes, $content)
  * @param array       $attributes Block attributes. / ブロック属性。
  * @param string      $content Block content. / ブロックの中身。
  * @param string|null $cache_content Unprotected HTML for cache keys. / キャッシュキー用の退避前の HTML。
- * @param string|null $else_marker Direct else marker, empty if absent, null for legacy lookup. / 直下の else の目印。空は else なし、null は旧検索。
+ * @param string|null $else_marker Owned else marker, empty if absent, null for legacy lookup. / 所属する else の目印。空は else なし、null は旧検索。
  *
  * @return string Rendered content. / 描画した内容。
  */
@@ -343,7 +348,7 @@ function vk_dynamic_if_block_render_conditions($attributes, $content, $cache_con
  * @param array       $attributes Block attributes. / ブロック属性。
  * @param string      $content Block content. / ブロックの中身。
  * @param string|null $cache_content Unprotected HTML for cache keys. / キャッシュキー用の退避前の HTML。
- * @param string|null $else_marker Direct else marker, empty if absent, null for legacy lookup. / 直下の else の目印。空は else なし、null は旧検索。
+ * @param string|null $else_marker Owned else marker, empty if absent, null for legacy lookup. / 所属する else の目印。空は else なし、null は旧検索。
  *
  * @return string Rendered content. / 描画した内容。
  */
@@ -1744,12 +1749,12 @@ add_action('enqueue_block_editor_assets', 'vk_dynamic_if_block_set_localize_scri
  * Extract content without else block.
  *
  * @param string      $content Block content. / ブロックの中身。
- * @param string|null $else_marker Direct else marker, or null for legacy lookup. / 直下の else の目印。null は旧検索。
+ * @param string|null $else_marker Owned else marker, or null for legacy lookup. / 所属する else の目印。null は旧検索。
  * @return string Content without else block. / else を除いた本文。
  */
 function vk_dynamic_if_block_extract_content_without_else($content, $else_marker = null)
 {
-    // A supplied marker identifies only the direct else. / 指定された目印で直下の else だけを識別する。
+    // A supplied marker identifies only the owned else. / 指定された目印で所属する else だけを識別する。
     if (null !== $else_marker) {
         $else_pos = '' === $else_marker ? false : strpos($content, $else_marker);
         return false === $else_pos ? $content : substr($content, 0, $else_pos);
@@ -1789,12 +1794,12 @@ function vk_dynamic_if_block_extract_content_without_else($content, $else_marker
  * Extract else block content only.
  *
  * @param string      $content Block content. / ブロックの中身。
- * @param string|null $else_marker Direct else marker, or null for legacy lookup. / 直下の else の目印。null は旧検索。
+ * @param string|null $else_marker Owned else marker, or null for legacy lookup. / 所属する else の目印。null は旧検索。
  * @return string Else block content only. / else の本文。
  */
 function vk_dynamic_if_block_extract_else_content($content, $else_marker = null)
 {
-    // A supplied marker identifies only the direct else. / 指定された目印で直下の else だけを識別する。
+    // A supplied marker identifies only the owned else. / 指定された目印で所属する else だけを識別する。
     if (null !== $else_marker) {
         $else_pos = '' === $else_marker ? false : strpos($content, $else_marker);
         return false === $else_pos ? '' : substr($content, $else_pos);

@@ -191,6 +191,139 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Compare saved whitespace with the legacy lookup. / 保存形式の空白を旧検索の出力と比較する。
+	 *
+	 * @dataProvider provide_saved_whitespace
+	 * @param bool   $matches Condition result. / 条件の成立・不成立。
+	 * @param string $mode Attribute format. / 属性形式。
+	 * @param string $class_name Else wrapper class. / else の外枠クラス。
+	 * @param bool   $labelled Whether a saved label exists. / 保存済みラベルの有無。
+	 * @param string $whitespace Leading whitespace. / 先頭の空白。
+	 */
+	public function test_vk_dynamic_if_block_render_saved_whitespace( $matches, $mode, $class_name, $labelled, $whitespace ) {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$attributes = $this->build_attributes( $matches, $mode );
+		$main = "\n<p>main &amp; 日本語</p>\n";
+		$label = $labelled ? '<div class="' . $class_name . '__label"><span>Else</span></div>' : '';
+		$else = '<!-- wp:vk-blocks/dynamic-if-else -->' . $whitespace . '<div class="' . $class_name . '">' . $label . '<div class="' . $class_name . '__content"><p>fallback</p></div></div>' . "\n<!-- /wp:vk-blocks/dynamic-if-else -->\n";
+		// Omitting the block instance selects the legacy lookup. / インスタンスを省略して旧検索を基準にする。
+		$expected = vk_dynamic_if_block_render( $attributes, $main . do_blocks( $else ) );
+		$markup = $this->build_saved_block( $attributes, $main . $else );
+		wp_cache_flush();
+		$this->assertSame( $expected, do_blocks( $markup ), '保存形式の空白と else の位置' );
+		$this->assertSame( $expected, do_blocks( $markup ), '保存形式の空白と2回目の表示判定' );
+	}
+
+	/**
+	 * Supply saved formats with leading whitespace. / 先頭に空白を持つ保存形式を返す。
+	 *
+	 * @return array Test cases. / テストケース。
+	 */
+	public function provide_saved_whitespace() {
+		$cases = array();
+		$formats = array(
+			'現在の形式' => array( 'vk-dynamic-if-else-block', false ),
+			'ラベル付き' => array( 'vk-dynamic-if-else-block', true ),
+			'旧クラス名' => array( 'wp-block-vk-blocks-dynamic-if-else', false ),
+		);
+		foreach ( array( 'conditions', 'legacy', 'request', 'groups', 'none' ) as $mode ) {
+			foreach ( array( true, false ) as $matches ) {
+				foreach ( $formats as $name => $format ) {
+					foreach ( array( '改行' => "\n", '複数の空白' => "\r\n\t " ) as $spacing => $whitespace ) {
+						$cases[ $mode . ' ' . $name . ' ' . $spacing . ' 条件' . (int) $matches ] = array( $matches, $mode, $format[0], $format[1], $whitespace );
+					}
+				}
+			}
+		}
+		return $cases;
+	}
+
+	/**
+	 * Compare grouped else positions with the legacy lookup. / グループ内の else の位置を旧検索と比較する。
+	 *
+	 * @dataProvider provide_grouped_else_positions
+	 * @param bool   $matches Condition result. / 条件の成立・不成立。
+	 * @param string $mode Attribute format. / 属性形式。
+	 * @param int    $depth Group depth. / グループの深さ。
+	 */
+	public function test_vk_dynamic_if_block_render_grouped_else( $matches, $mode, $depth ) {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$attributes = $this->build_attributes( $matches, $mode );
+		$main = "\n<p>main</p>\n";
+		$group = "<!-- wp:vk-blocks/dynamic-if-else -->\n<div class=\"vk-dynamic-if-else-block\"><div class=\"vk-dynamic-if-else-block__content\"><p>fallback</p></div></div>\n<!-- /wp:vk-blocks/dynamic-if-else -->";
+		for ( $level = 0; $level < $depth; ++$level ) {
+			$group = '<!-- wp:group --><div class="wp-block-group">' . $group . '</div><!-- /wp:group -->';
+		}
+		$expected = vk_dynamic_if_block_render( $attributes, $main . do_blocks( $group ) );
+		$markup = $this->build_saved_block( $attributes, $main . $group );
+		wp_cache_flush();
+		$this->assertSame( $expected, do_blocks( $markup ), 'グループ内の else の位置' );
+		$this->assertSame( $expected, do_blocks( $markup ), 'グループ内の else の2回目の表示判定' );
+	}
+
+	/**
+	 * Supply group depths and condition formats. / グループの深さと条件形式を返す。
+	 *
+	 * @return array Test cases. / テストケース。
+	 */
+	public function provide_grouped_else_positions() {
+		$cases = array();
+		foreach ( array( 'conditions', 'legacy', 'request' ) as $mode ) {
+			foreach ( array( true, false ) as $matches ) {
+				foreach ( array( 1, 2 ) as $depth ) {
+					$cases[ $mode . ' 条件' . (int) $matches . ' 深さ' . $depth ] = array( $matches, $mode, $depth );
+				}
+			}
+		}
+		return $cases;
+	}
+
+	/**
+	 * Render grouped else positions across separate trees. / 別ツリーを経由したグループ内の else の位置を確認する。
+	 *
+	 * @dataProvider provide_separate_tree_combinations
+	 * @param string $route Rendering route. / 描画経路。
+	 * @param bool   $outer_matches Outer condition. / 外側の条件。
+	 * @param bool   $inner_matches Inner condition. / 内側の条件。
+	 * @param bool   $outer_else Outer else presence. / 外側の else の有無。
+	 * @param bool   $inner_else Inner else presence. / 内側の else の有無。
+	 */
+	public function test_vk_dynamic_if_block_render_grouped_separate_trees( $route, $outer_matches, $inner_matches, $outer_else, $inner_else ) {
+		$inner = $this->build_saved_block( $this->build_attributes( $inner_matches ), '<p>inner-main</p>', $inner_else ? '<p>inner-else</p>' : null );
+		$post_id = self::factory()->post->create( array( 'post_content' => $inner ) );
+		$this->go_to( get_permalink( $post_id ) );
+		$original_post = $GLOBALS['post'];
+		$GLOBALS['post'] = get_post( $post_id );
+		$pattern_id = self::factory()->post->create( array( 'post_type' => 'wp_block', 'post_content' => $inner ) );
+		$routes = array(
+			'query'        => '<!-- wp:query {"query":{"inherit":true}} --><div class="wp-block-query"><!-- wp:post-template -->' . $inner . '<!-- /wp:post-template --></div><!-- /wp:query -->',
+			'post-content' => '<!-- wp:post-content /-->',
+			'block'        => '<!-- wp:block {"ref":' . $pattern_id . '} /-->',
+			'do-blocks'    => '<!-- wp:vk-tests/grouped-tree /-->',
+		);
+		register_block_type( 'vk-tests/grouped-tree', array( 'render_callback' => static function () use ( $inner ) {
+			return do_blocks( $inner );
+		} ) );
+		try {
+			$route_output = do_blocks( $routes[ $route ] );
+			$attributes = $this->build_attributes( $outer_matches );
+			$else = $outer_else ? "<!-- wp:vk-blocks/dynamic-if-else -->\n<div class=\"vk-dynamic-if-else-block\"><div class=\"vk-dynamic-if-else-block__content\"><p>outer-else</p></div></div>\n<!-- /wp:vk-blocks/dynamic-if-else -->" : '';
+			$group_start = '<!-- wp:group --><div class="wp-block-group">';
+			$group_end = '</div><!-- /wp:group -->';
+			// Resolve the saved tree's branch before inserting independent tree output. / 保存ツリーの分岐を決めてから別ツリーの描画結果を入れる。
+			$reference = do_blocks( $group_start . '<p>outer-before</p><!-- separate-tree-result --><p>outer-after</p>' . $else . $group_end );
+			$expected = str_replace( '<!-- separate-tree-result -->', $route_output, vk_dynamic_if_block_render( $attributes, $reference ) );
+			$markup = $this->build_saved_block( $attributes, $group_start . '<p>outer-before</p>' . $routes[ $route ] . '<p>outer-after</p>' . $else . $group_end );
+			wp_cache_flush();
+			$this->assertSame( $expected, do_blocks( $markup ), '別ツリーとグループ内の else の位置' );
+			$this->assertSame( $expected, do_blocks( $markup ), '別ツリーとグループ内の else の2回目の表示判定' );
+		} finally {
+			unregister_block_type( 'vk-tests/grouped-tree' );
+			$GLOBALS['post'] = $original_post;
+		}
+	}
+
+	/**
 	 * Identify direct else blocks independently of authored HTML. / 投稿中の HTML と直下の else ブロックを区別する。
 	 */
 	public function test_vk_dynamic_if_block_render_direct_else() {
