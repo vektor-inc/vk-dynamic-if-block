@@ -1061,6 +1061,8 @@ function vk_dynamic_if_block_check_days_since_public($method, $value, $refer_fie
     if ($method === 'direct') {
         $days = (int)$value;
         $publish_date = get_post_time('U', true, get_the_ID());
+        // $publish_date is a UTC Unix timestamp, so compare it with time(). current_time('timestamp') adds the site's UTC offset and shifts the result.
+        // $publish_date は UTC の UNIX 秒なので、同じ基準の time() で比べる。current_time('timestamp') はサイトの時差を足すため、結果がずれる。
         return time() < $publish_date
             + ($days * 86400);
     }
@@ -1070,6 +1072,8 @@ function vk_dynamic_if_block_check_days_since_public($method, $value, $refer_fie
         if (is_numeric($refer_value)) {
             $days = (int)$refer_value;
             $publish_date = get_post_time('U', true, get_the_ID());
+            // Use the same UTC comparison for the custom field value.
+            // カスタムフィールドの値も同じ UTC 基準で比べる。
             return time() < $publish_date
                 + ($days * 86400);
         }
