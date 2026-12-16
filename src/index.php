@@ -431,10 +431,10 @@ function vk_dynamic_if_block_render_old_attributes($attributes, $content)
 /**
  * Build the cache key for the display judgement.
  *
- * Built from the block attributes and content, current post ID, queried object ID and type,
+ * Built from the block attributes and content, current post ID, queried object ID and class,
  * query variables with database placeholders restored, and page type flags.
  * Each value is a separate item so that IDs such as 1 + 23 and 12 + 3 do not collide.
- * ブロックの属性・中身、表示中の投稿 ID、クエリ対象の ID と種類、
+ * ブロックの属性・中身、表示中の投稿 ID、クエリ対象の ID とクラス名、
  * データベースの置換文字列を元に戻したクエリ変数、ページ種別から作る。
  * ID は連結せず項目ごとに分け、1 と 23・12 と 3 が同じにならないようにする。
  *
@@ -467,9 +467,16 @@ function vk_dynamic_if_block_get_cache_key($attributes, $content, $prefix)
     $context = array(
         'post_id' => get_the_ID(),
         'queried_object_id' => get_queried_object_id(),
-        'queried_object_type' => is_object($queried_object) ? get_class($queried_object) : '',
+        'queried_object_class' => is_object($queried_object) ? get_class($queried_object) : '',
         'query_vars' => $query_vars,
-        'page_type' => array(is_front_page(), is_home(), is_singular(), is_archive(), is_search(), is_404()),
+        'page_type_flags' => array(
+            'is_front_page' => is_front_page(),
+            'is_home' => is_home(),
+            'is_singular' => is_singular(),
+            'is_archive' => is_archive(),
+            'is_search' => is_search(),
+            'is_404' => is_404(),
+        ),
     );
 
     return $prefix . md5(serialize(array($attributes, $content, $context)));
