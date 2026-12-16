@@ -1417,8 +1417,8 @@ function vk_dynamic_if_block_is_block_type_template_supported($wp_version, $gute
 }
 
 /**
- * Prepare language choices, caching valid translation lists for three hours.
- * 有効な翻訳一覧を3時間保存して、言語の選択肢を組み立てる。
+ * Prepare language choices, caching valid lists for three hours and failures for 15 minutes.
+ * 有効な一覧を3時間、取得失敗を15分保存して、言語の選択肢を組み立てる。
  *
  * @return array Language labels and values. / 言語の表示名と値。
  */
@@ -1435,35 +1435,40 @@ function vk_dynamic_if_block_prepare_language_options() {
 	// WordPressの更新による選択肢の変化を防ぐため、バージョン指定のない取得先を使う。
 	if ( $cache_miss ) {
 		$response = wp_remote_get( 'https://api.wordpress.org/translations/core/1.0/' );
-		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
-			return $defaults;
+		$languages = null;
+		if ( ! is_wp_error( $response ) && 200 === wp_remote_retrieve_response_code( $response ) ) {
+			$body      = json_decode( wp_remote_retrieve_body( $response ), true );
+			$languages = is_array( $body ) && isset( $body['translations'] ) ? $body['translations'] : null;
 		}
-		$body      = json_decode( wp_remote_retrieve_body( $response ), true );
-		$languages = is_array( $body ) && isset( $body['translations'] ) ? $body['translations'] : null;
 	}
 
 	// Validate both cached values and API responses before building any choices.
 	// 壊れた保存値や応答でエラーにならないよう、選択肢を追加する前に全項目を検証する。
-	if ( ! is_array( $languages ) ) {
-		return $defaults;
-	}
-	$options = $defaults;
-	foreach ( $languages as $language ) {
-		if (
-			! is_array( $language ) || ! isset( $language['native_name'], $language['language'] )
-			|| ! is_string( $language['native_name'] ) || ! is_string( $language['language'] )
-		) {
-			return $defaults;
+	$options = null;
+	if ( is_array( $languages ) ) {
+		$options = $defaults;
+		foreach ( $languages as $language ) {
+			if (
+				! is_array( $language ) || ! isset( $language['native_name'], $language['language'] )
+				|| ! is_string( $language['native_name'] ) || ! is_string( $language['language'] )
+			) {
+				$options = null;
+				break;
+			}
+			$options[] = array( 'label' => $language['native_name'], 'value' => $language['language'] );
 		}
-		$options[] = array( 'label' => $language['native_name'], 'value' => $language['language'] );
 	}
 
-	// Only persist a validated list; transient failures may be retried next time.
-	// 検証済みの一覧だけを保存し、一時的な通信失敗は次回再試行できるようにする。
+	// Cache failures briefly so blocked requests do not delay every editor load.
+	// 外部へ通信できない環境で毎回エディタが待たされないよう、失敗も短時間保存する。
 	if ( $cache_miss ) {
-		set_site_transient( $cache_key, $languages, 3 * HOUR_IN_SECONDS );
+		if ( null === $options ) {
+			set_site_transient( $cache_key, array(), 15 * MINUTE_IN_SECONDS );
+		} else {
+			set_site_transient( $cache_key, $languages, 3 * HOUR_IN_SECONDS );
+		}
 	}
-	return $options;
+	return null === $options ? $defaults : $options;
 }
 
 /**

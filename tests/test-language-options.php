@@ -47,20 +47,29 @@ class VkDynamicIfBlockLanguageOptionsTest extends WP_UnitTestCase {
 				'expected_requests'   => 1,
 			),
 			array(
-				'test_condition_name' => '通信エラーでは固定の2件を返し失敗を保存しない',
+				'test_condition_name' => '通信エラーも短時間保存して固定の2件を返す',
 				'error'               => true,
-				'expected_requests'   => 2,
+				'expected_requests'   => 1,
+				'expected_ttl'        => 15 * MINUTE_IN_SECONDS,
 			),
 			array(
-				'test_condition_name' => 'HTTPエラーの本文を一覧として保存しない',
+				'test_condition_name' => 'HTTPエラーも短時間保存して固定の2件を返す',
 				'code'                => 503,
 				'body'                => wp_json_encode( array( 'translations' => $languages ) ),
-				'expected_requests'   => 2,
+				'expected_requests'   => 1,
+				'expected_ttl'        => 15 * MINUTE_IN_SECONDS,
 			),
-			array( 'test_condition_name' => '空の応答では固定の2件', 'body' => '', 'expected_requests' => 2 ),
-			array( 'test_condition_name' => '壊れたJSONでは固定の2件', 'body' => '{', 'expected_requests' => 2 ),
-			array( 'test_condition_name' => '一覧が文字列の応答では固定の2件', 'body' => '{"translations":"broken"}', 'expected_requests' => 2 ),
-			array( 'test_condition_name' => '応答の項目が不正なら固定の2件', 'body' => '{"translations":[{"language":"ja"}]}', 'expected_requests' => 2 ),
+			array( 'test_condition_name' => '空の応答では固定の2件', 'body' => '', 'expected_requests' => 1, 'expected_ttl' => 15 * MINUTE_IN_SECONDS ),
+			array( 'test_condition_name' => '壊れたJSONでは固定の2件', 'body' => '{', 'expected_requests' => 1, 'expected_ttl' => 15 * MINUTE_IN_SECONDS ),
+			array( 'test_condition_name' => '一覧が文字列の応答では固定の2件', 'body' => '{"translations":"broken"}', 'expected_requests' => 1, 'expected_ttl' => 15 * MINUTE_IN_SECONDS ),
+			array( 'test_condition_name' => '応答の項目が不正なら固定の2件', 'body' => '{"translations":[{"language":"ja"}]}', 'expected_requests' => 1, 'expected_ttl' => 15 * MINUTE_IN_SECONDS ),
+			array(
+				'test_condition_name' => '失敗の保存期間後は成功した一覧を3時間保存して再利用',
+				'error'               => true,
+				'recover'             => true,
+				'expected_ttl'        => 15 * MINUTE_IN_SECONDS,
+				'expected_requests'   => 1,
+			),
 			array( 'test_condition_name' => '保存値が文字列なら通信せず固定の2件', 'cache' => 'broken', 'expected_requests' => 0 ),
 			array( 'test_condition_name' => '保存値の項目が文字列なら固定の2件', 'cache' => array( 'broken' ), 'expected_requests' => 0 ),
 			array( 'test_condition_name' => '保存値の表示名が配列なら固定の2件', 'cache' => array( array( 'native_name' => array(), 'language' => 'ja' ) ), 'expected_requests' => 0 ),
@@ -73,6 +82,7 @@ class VkDynamicIfBlockLanguageOptionsTest extends WP_UnitTestCase {
 				set_site_transient( $cache_key, $case['cache'], HOUR_IN_SECONDS );
 			}
 			$requests = 0;
+			$recover  = false;
 			/**
 			 * Stub all HTTP requests and count calls to the language endpoint.
 			 * 全通信を差し替え、言語一覧への問い合わせだけ数える。
@@ -82,11 +92,17 @@ class VkDynamicIfBlockLanguageOptionsTest extends WP_UnitTestCase {
 			 * @param string $url Request URL. / 通信先。
 			 * @return array|WP_Error Stubbed response. / テスト用の応答。
 			 */
-			$stub = function ( $preempt, $args, $url ) use ( &$requests, $case ) {
+			$stub = function ( $preempt, $args, $url ) use ( &$requests, &$recover, $case, $languages ) {
 				if ( 'https://api.wordpress.org/translations/core/1.0/' !== $url ) {
 					return new WP_Error( 'unexpected_request', 'Unexpected HTTP request.' );
 				}
 				++$requests;
+				if ( $recover ) {
+					return array(
+						'response' => array( 'code' => 200 ),
+						'body'     => wp_json_encode( array( 'translations' => $languages ) ),
+					);
+				}
 				if ( ! empty( $case['error'] ) ) {
 					return new WP_Error( 'http_request_failed', 'Network unavailable.' );
 				}
@@ -103,6 +119,27 @@ class VkDynamicIfBlockLanguageOptionsTest extends WP_UnitTestCase {
 				$this->assertSame( $expected, vk_dynamic_if_block_prepare_language_options(), $case['test_condition_name'] );
 				$this->assertSame( $expected, vk_dynamic_if_block_prepare_language_options(), $case['test_condition_name'] );
 				$this->assertSame( $case['expected_requests'], $requests, $case['test_condition_name'] );
+				if ( ! isset( $case['cache'] ) ) {
+					$ttl    = isset( $case['expected_ttl'] ) ? $case['expected_ttl'] : 3 * HOUR_IN_SECONDS;
+					$failed = 15 * MINUTE_IN_SECONDS === $ttl;
+					$this->assertEqualsWithDelta( time() + $ttl, get_site_option( '_site_transient_timeout_' . $cache_key ), 5, $case['test_condition_name'] );
+					$this->assertSame( $failed ? array() : json_decode( $case['body'], true )['translations'], get_site_transient( $cache_key ), $case['test_condition_name'] );
+				}
+				if ( ! empty( $case['recover'] ) ) {
+					// Simulate expiry, then verify recovery and subsequent cache reuse.
+					// 保存期間の終了を再現し、再取得とその後の保存値の再利用を検証する。
+					delete_site_transient( $cache_key );
+					$recover = true;
+					$expected = array_merge( $defaults, array(
+						array( 'label' => '日本語', 'value' => 'ja' ),
+						array( 'label' => 'Français', 'value' => 'fr_FR' ),
+					) );
+					$this->assertSame( $expected, vk_dynamic_if_block_prepare_language_options(), $case['test_condition_name'] );
+					$this->assertSame( $expected, vk_dynamic_if_block_prepare_language_options(), $case['test_condition_name'] );
+					$this->assertSame( 2, $requests, $case['test_condition_name'] );
+					$this->assertSame( $languages, get_site_transient( $cache_key ), $case['test_condition_name'] );
+					$this->assertEqualsWithDelta( time() + 3 * HOUR_IN_SECONDS, get_site_option( '_site_transient_timeout_' . $cache_key ), 5, $case['test_condition_name'] );
+				}
 			} finally {
 				// Do not leave the stub or cache for other tests.
 				// 他のテストへ通信の差し替えと保存値を残さない。
