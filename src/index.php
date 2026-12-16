@@ -13,57 +13,45 @@
 use VektorInc\VK_Helpers\VkHelpers;
 
 /**
- * Share an else scope through descendants of the same Dynamic If. / 同じ Dynamic If の子孫に else のスコープを渡す。
+ * Get the request's else boundary marker. / リクエスト共通の else の切れ目を取得する。
  *
- * @param array         $context Block context. / ブロックのコンテキスト。
- * @param array         $parsed_block Parsed block. / 解析済みブロック。
- * @param WP_Block|null $parent_block Parent instance. / 親のインスタンス。
- * @return array Context with the owning Dynamic If scope. / 所属する Dynamic If のスコープを含むコンテキスト。
+ * @return string HTML comment marker. / HTML コメントの目印。
  */
-function vk_dynamic_if_block_set_render_scope( $context, $parsed_block, $parent_block = null ) {
-	unset( $context['vk_dynamic_if_else_scope'], $context['vk_dynamic_if_own_else_scope'] );
-	if ( ! ( $parent_block instanceof WP_Block ) || 'vk-blocks/dynamic-if' === $parsed_block['blockName'] ) {
-		return $context;
+function vk_dynamic_if_block_get_else_marker() {
+	static $marker = null;
+	if ( null === $marker ) {
+		$marker = '<!-- vk-dynamic-if-render-' . bin2hex( random_bytes( 16 ) ) . ' -->';
 	}
-	if ( 'vk-blocks/dynamic-if' === $parent_block->name ) {
-		if ( ! isset( $parent_block->context['vk_dynamic_if_own_else_scope'] ) ) {
-			$parent_block->context['vk_dynamic_if_own_else_scope'] = (object) array( 'replacements' => array() );
-		}
-		$context['vk_dynamic_if_else_scope'] = $parent_block->context['vk_dynamic_if_own_else_scope'];
-	} elseif ( 'vk-blocks/dynamic-if-else' !== $parent_block->name && isset( $parent_block->context['vk_dynamic_if_else_scope'] ) ) {
-		$context['vk_dynamic_if_else_scope'] = $parent_block->context['vk_dynamic_if_else_scope'];
-	}
-	return $context;
+	return $marker;
 }
-add_filter( 'render_block_context', 'vk_dynamic_if_block_set_render_scope', 10, 3 );
 
 /**
- * Replace an owned else result with a scoped marker. / 所属する else の描画結果をスコープ内の目印に置き換える。
+ * Mark the start of an else result after leading whitespace. / 先頭の空白の直後に else の開始位置を付ける。
  *
- * @param string   $content Rendered HTML. / 描画済み HTML。
- * @param array    $parsed_block Parsed block. / 解析済みブロック。
- * @param WP_Block $block Rendered instance. / 描画したインスタンス。
- * @return string HTML or a scoped marker. / HTML またはスコープ内の目印。
+ * @param string $content Rendered HTML. / 描画済み HTML。
+ * @return string HTML with an else boundary. / else の切れ目を含む HTML。
  */
-function vk_dynamic_if_block_mark_else_content( $content, $parsed_block, $block ) {
-	if ( ! isset( $block->context['vk_dynamic_if_else_scope'] ) ) {
+function vk_dynamic_if_block_mark_else_content( $content ) {
+	$whitespace_length = strspn( $content, " \t\n\r\f\v" );
+	if ( strlen( $content ) === $whitespace_length ) {
 		return $content;
 	}
-
-	$scope = $block->context['vk_dynamic_if_else_scope'];
-	// Use an unpredictable marker and restore entries from this scope. / 推測しにくい目印を使い、このスコープの対応表で復元する。
-	do {
-		$token = '<!-- vk-dynamic-if-render-' . bin2hex( random_bytes( 16 ) ) . ' -->';
-	} while ( isset( $scope->replacements[ $token ] ) || false !== strpos( $content, $token ) );
-	// Keep leading whitespace before the marker boundary. / 先頭の空白を目印の切れ目より前に残す。
-	$whitespace_length = strspn( $content, " \t\n\r\f\v" );
-	$scope->replacements[ $token ] = substr( $content, $whitespace_length );
-	return substr( $content, 0, $whitespace_length ) . $token;
+	return substr( $content, 0, $whitespace_length ) . vk_dynamic_if_block_get_else_marker() . substr( $content, $whitespace_length );
 }
-add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_else_content', PHP_INT_MAX, 3 );
+add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_else_content', PHP_INT_MAX );
 
 /**
- * Select a branch using the owned else marker. / 所属する else の目印で分岐を選ぶ。
+ * Remove request markers from rendered content. / 描画結果からリクエストの目印を取り除く。
+ *
+ * @param string $content Rendered HTML. / 描画済み HTML。
+ * @return string HTML without request markers. / リクエストの目印を含まない HTML。
+ */
+function vk_dynamic_if_block_remove_else_markers( $content ) {
+	return str_replace( vk_dynamic_if_block_get_else_marker(), '', $content );
+}
+
+/**
+ * Select a branch using the first remaining else boundary. / 出力に残った最初の else の切れ目で分岐を選ぶ。
  *
  * @param array         $attributes Block attributes. / ブロック属性。
  * @param string        $content Block content. / ブロックの中身。
@@ -71,21 +59,15 @@ add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_
  * @return string Rendered HTML. / 描画済み HTML。
  */
 function vk_dynamic_if_block_render( $attributes, $content, $block = null ) {
-	$replacements = array();
-	$else_marker  = null;
-	if ( $block instanceof WP_Block ) {
-		$else_marker = '';
-		if ( isset( $block->context['vk_dynamic_if_own_else_scope'] ) ) {
-			$replacements = $block->context['vk_dynamic_if_own_else_scope']->replacements;
-			unset( $block->context['vk_dynamic_if_own_else_scope'] );
-			$else_marker = array_key_first( $replacements ) ?? '';
-		}
+	// Keep request markers out of persistent cache keys. / リクエストの目印を永続キャッシュのキーから除く。
+	$cache_content = vk_dynamic_if_block_remove_else_markers( $content );
+	$else_marker   = $block instanceof WP_Block ? vk_dynamic_if_block_get_else_marker() : null;
+	if ( null === $else_marker ) {
+		$content = $cache_content;
 	}
-
-	// Random markers must not enter persistent cache keys. / ランダムな目印を永続キャッシュのキーに含めない。
-	$cache_content = strtr( $content, $replacements );
-	$result        = vk_dynamic_if_block_render_attributes( $attributes, $content, $cache_content, $else_marker );
-	return strtr( $result, $replacements );
+	$result = vk_dynamic_if_block_render_attributes( $attributes, $content, $cache_content, $else_marker );
+	// Inner Dynamic If instances finish their own boundaries first. / 内側の Dynamic If は自分の切れ目を先に処理し終える。
+	return vk_dynamic_if_block_remove_else_markers( $result );
 }
 
 /**
@@ -94,7 +76,7 @@ function vk_dynamic_if_block_render( $attributes, $content, $block = null ) {
  *
  * @param array       $attributes Block attributes. / ブロック属性。
  * @param string      $content Block content. / ブロックの中身。
- * @param string|null $cache_content Unprotected HTML for cache keys. / キャッシュキー用の退避前の HTML。
+ * @param string|null $cache_content HTML without request markers for cache keys. / キャッシュキー用の目印を含まない HTML。
  * @param string|null $else_marker Owned else marker, empty if absent, null for legacy lookup. / 所属する else の目印。空は else なし、null は旧検索。
  *
  * @return string Rendered content. / 描画した内容。
@@ -252,7 +234,7 @@ function vk_dynamic_if_block_render_groups($attributes, $content)
  *
  * @param array       $attributes Block attributes. / ブロック属性。
  * @param string      $content Block content. / ブロックの中身。
- * @param string|null $cache_content Unprotected HTML for cache keys. / キャッシュキー用の退避前の HTML。
+ * @param string|null $cache_content HTML without request markers for cache keys. / キャッシュキー用の目印を含まない HTML。
  * @param string|null $else_marker Owned else marker, empty if absent, null for legacy lookup. / 所属する else の目印。空は else なし、null は旧検索。
  *
  * @return string Rendered content. / 描画した内容。
@@ -347,7 +329,7 @@ function vk_dynamic_if_block_render_conditions($attributes, $content, $cache_con
  *
  * @param array       $attributes Block attributes. / ブロック属性。
  * @param string      $content Block content. / ブロックの中身。
- * @param string|null $cache_content Unprotected HTML for cache keys. / キャッシュキー用の退避前の HTML。
+ * @param string|null $cache_content HTML without request markers for cache keys. / キャッシュキー用の目印を含まない HTML。
  * @param string|null $else_marker Owned else marker, empty if absent, null for legacy lookup. / 所属する else の目印。空は else なし、null は旧検索。
  *
  * @return string Rendered content. / 描画した内容。
