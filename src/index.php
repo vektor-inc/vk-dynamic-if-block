@@ -46,7 +46,10 @@ function vk_dynamic_if_block_mark_else_content( $content ) {
 		return $content;
 	}
 	// Keep the boundary when an ancestor removes HTML comments. / 祖先が HTML コメントを削除しても切れ目を残す。
-	$content = preg_replace( '/^((?:\s*<!--.*?-->)*\s*<[a-z][a-z0-9:-]*)(?=[\s\/>])/is', '$1' . vk_dynamic_if_block_get_else_attribute(), $content, 1 );
+	$marked = preg_replace( '/^((?>\s*<!--.*?-->)*+\s*<[a-z][a-z0-9:-]*)(?=[\s\/>])/is', '$1' . vk_dynamic_if_block_get_else_attribute(), $content, 1 );
+	if ( null !== $marked ) {
+		$content = $marked;
+	}
 	return substr( $content, 0, $whitespace_length ) . vk_dynamic_if_block_get_else_marker() . substr( $content, $whitespace_length );
 }
 add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_else_content', PHP_INT_MAX );

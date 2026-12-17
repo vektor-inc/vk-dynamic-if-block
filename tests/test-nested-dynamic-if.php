@@ -623,6 +623,55 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Preserve commented else content without an opening tag. / 開始タグのないコメント付き else の内容を保つ。
+	 *
+	 * @dataProvider provide_commented_else_content_without_opening_tag
+	 * @param string $content Else content. / else の内容。
+	 */
+	public function test_vk_dynamic_if_block_mark_else_content_without_opening_tag( $content ) {
+		$whitespace_length = strspn( $content, " \t\n\r\f\v" );
+		$expected = substr( $content, 0, $whitespace_length ) . vk_dynamic_if_block_get_else_marker() . substr( $content, $whitespace_length );
+		$marked = vk_dynamic_if_block_mark_else_content( $content );
+		$this->assertSame( $expected, $marked );
+		$this->assertSame( PREG_NO_ERROR, preg_last_error() );
+		$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $marked );
+		$this->assertSame( $content, vk_dynamic_if_block_remove_else_markers( $marked ) );
+	}
+
+	/**
+	 * Supply commented content without an opening tag. / 開始タグのないコメント付きの内容を返す。
+	 *
+	 * @return array Test cases. / テストケース。
+	 */
+	public function provide_commented_else_content_without_opening_tag() {
+		$prefix = " \n\t" . str_repeat( "<!-- first --> \n", 100 );
+		return array(
+			'テキスト' => array( $prefix . 'fallback' ),
+			'終了タグ' => array( $prefix . '</div>' ),
+			'コメントのみ' => array( $prefix ),
+			'未完のコメント' => array( $prefix . '<!-- unfinished' ),
+		);
+	}
+
+	/**
+	 * Render commented else content without an opening tag. / 開始タグのないコメント付き else の内容を描画する。
+	 */
+	public function test_vk_dynamic_if_block_render_commented_else_without_opening_tag() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$attributes = $this->build_attributes( false );
+		$block = new WP_Block( parse_blocks( $this->build_saved_block( $attributes, '' ) )[0] );
+		$content = str_repeat( '<!-- first -->', 100 ) . 'fallback';
+		wp_cache_flush();
+		for ( $render = 0; $render < 2; ++$render ) {
+			$marked = vk_dynamic_if_block_mark_else_content( $content );
+			$output = vk_dynamic_if_block_render( $attributes, '<p>main</p>' . $marked, $block );
+			$this->assertSame( $content, $output );
+			$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $output );
+			$this->assertStringNotContainsString( 'vk-dynamic-if-render-', $output );
+		}
+	}
+
+	/**
 	 * Cover retained else wrappers, deeper branches and siblings. / 残る else 外枠・深い分岐・兄弟を確認する。
 	 */
 	public function test_vk_dynamic_if_block_render_nested_branches() {
