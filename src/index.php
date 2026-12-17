@@ -15,12 +15,19 @@ use VektorInc\VK_Helpers\VkHelpers;
 /**
  * Get the request's else boundary marker. / リクエスト共通の else の切れ目を取得する。
  *
+ * Returns the same marker within a request and a new one when the request start time changes.
+ * 同じリクエストの間は同じ目印を返し、リクエストの開始時刻が変わったら新しい目印を返す。
+ *
  * @return string HTML comment marker. / HTML コメントの目印。
  */
 function vk_dynamic_if_block_get_else_marker() {
-	static $marker = null;
-	if ( null === $marker ) {
-		$marker = '<!-- vk-dynamic-if-render-' . bin2hex( random_bytes( 16 ) ) . ' -->';
+	static $marker              = null;
+	static $marker_request_time = null;
+	// Identify the request by its start time. / リクエストを開始時刻で識別する。
+	$request_time = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? $_SERVER['REQUEST_TIME_FLOAT'] : '';
+	if ( null === $marker || $request_time !== $marker_request_time ) {
+		$marker              = '<!-- vk-dynamic-if-render-' . bin2hex( random_bytes( 16 ) ) . ' -->';
+		$marker_request_time = $request_time;
 	}
 	return $marker;
 }
@@ -53,6 +60,47 @@ function vk_dynamic_if_block_mark_else_content( $content ) {
 	return substr( $content, 0, $whitespace_length ) . vk_dynamic_if_block_get_else_marker() . substr( $content, $whitespace_length );
 }
 add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_else_content', PHP_INT_MAX );
+
+/**
+ * Mark a Custom HTML result that starts with an else wrapper. / else の外枠で始まる Custom HTML ブロックの出力に else の切れ目を付ける。
+ *
+ * Leading whitespace and HTML comments are skipped before the wrapper.
+ * 外枠より前にある先頭の空白と HTML コメントは読み飛ばす。
+ * Accepts: <div class=" with a wrapper class followed by a quote or HTML whitespace, no angle brackets in class, whitespace-separated boolean/quoted/unquoted attributes, and a closing > or />; quoted attribute values may contain < and >.
+ * 受理する: <div class=" と外枠クラスで始まり、クラス名の直後が引用符か HTML の空白、class 内に山括弧なし、空白区切りの値なし・引用符付き・引用符なし属性、終端が > か /> の形。引用符付きの後続属性値には < と > を含んでよい。
+ * Rejects: other tag case, attribute order or class quoting, non-wrapper first class tokens, unclosed tags/quotes, missing attribute separators, and invalid attribute names or unquoted values.
+ * 受理しない: タグ名の大文字、属性順・class の引用符が異なる形、先頭クラスが外枠クラスと異なる形、閉じていないタグ・引用符、属性間の区切りなし、文法に合わない属性名・引用符なし属性値。
+ *
+ * @param mixed $content Rendered HTML. / 描画済み HTML。
+ * @return mixed HTML with an else boundary, or the received value as is. / else の切れ目を含む HTML。対象外は受け取った値のまま。
+ */
+function vk_dynamic_if_block_mark_html_else_content( $content ) {
+	if ( ! is_string( $content ) ) {
+		return $content;
+	}
+	// Position after leading whitespace and comments, or after whitespace only if the pattern fails. / 先頭の空白とコメントの後の位置。正規表現が失敗したときは空白の後。
+	// Same pattern as vk_dynamic_if_block_mark_else_content(); change both together. / vk_dynamic_if_block_mark_else_content() と同じ形のため、変えるときは両方そろえる。
+	$prefix_length = strspn( $content, " \t\n\r\f\v" );
+	if ( 1 === preg_match( '/^(?>\s*<!--.*?-->)*+\s*/s', $content, $prefix_match ) ) {
+		$prefix_length = strlen( $prefix_match[0] );
+	}
+	// Match complete attributes and the tag terminator without backtracking. / 属性とタグ終端を、後戻りせずに照合する。
+	$wrapper_pattern = <<<'REGEX'
+~\G(?=[^>]*+>)<div[ ]class="(?:vk-dynamic-if-else-block|wp-block-vk-blocks-dynamic-if-else)
+(?:[\x20\t\n\f\r][^"<>]*+)?+"
+(?:
+	[\x20\t\n\f\r]++[^\s"'<>/=]++
+	(?:[\x20\t\n\f\r]*+=[\x20\t\n\f\r]*+(?:"[^"]*+"|'[^']*+'|[^\s"'=<>`]++))?+
+)*+
+[\x20\t\n\f\r]*+/?+>
+~x
+REGEX;
+	if ( 1 === preg_match( $wrapper_pattern, $content, $wrapper_match, 0, $prefix_length ) ) {
+		return vk_dynamic_if_block_mark_else_content( $content );
+	}
+	return $content;
+}
+add_filter( 'render_block_core/html', 'vk_dynamic_if_block_mark_html_else_content', PHP_INT_MAX );
 
 /**
  * Remove request markers from rendered content. / 描画結果からリクエストの目印を取り除く。

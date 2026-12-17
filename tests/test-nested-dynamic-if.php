@@ -52,6 +52,29 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Build a saved Custom HTML block. / Custom HTML ブロックの保存形式を組み立てる。
+	 *
+	 * @param string $html Block HTML. / ブロックの HTML。
+	 * @return string Saved markup. / 保存形式。
+	 */
+	private function build_saved_html_block( $html ) {
+		return "<!-- wp:html -->\n" . $html . "\n<!-- /wp:html -->";
+	}
+
+	/**
+	 * Set or remove the request start time. / リクエストの開始時刻を設定・削除する。
+	 *
+	 * @param float|null $request_time Start time, or null to remove it. / 開始時刻。null は削除。
+	 */
+	private function set_request_time( $request_time ) {
+		if ( null === $request_time ) {
+			unset( $_SERVER['REQUEST_TIME_FLOAT'] );
+		} else {
+			$_SERVER['REQUEST_TIME_FLOAT'] = $request_time;
+		}
+	}
+
+	/**
 	 * Render all two-level condition/else combinations twice. / 2段の条件・else の全組み合わせを2回描画する。
 	 *
 	 * @dataProvider provide_nested_combinations
@@ -820,5 +843,559 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 		}
 		$block = new WP_Block( parse_blocks( $this->build_saved_block( $this->build_attributes( false ), '' ) )[0] );
 		$this->assertSame( '<div class="vk-dynamic-if-else-block">firstsecond</div>', vk_dynamic_if_block_render( $this->build_attributes( false ), $html, $block ) );
+	}
+
+	/**
+	 * Compare a Custom HTML else wrapper with the legacy lookup. / Custom HTML ブロックに書いた else の外枠を旧検索と比較する。
+	 *
+	 * @dataProvider provide_html_else_layouts
+	 * @param bool   $matches Condition result. / 条件の成立・不成立。
+	 * @param string $mode Attribute format. / 属性形式。
+	 * @param string $class_name Else wrapper class attribute value. / else の外枠の class 属性の値。
+	 * @param int    $depth Group depth. / グループの深さ。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content( $matches, $mode, $class_name, $depth ) {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$attributes = $this->build_attributes( $matches, $mode );
+		$main = "\n<p>main</p>\n";
+		$part = $this->build_saved_html_block( '<div class="' . $class_name . '"><p>fallback</p></div>' );
+		for ( $level = 0; $level < $depth; ++$level ) {
+			$part = '<!-- wp:group --><div class="wp-block-group">' . $part . '</div><!-- /wp:group -->';
+		}
+		// Omitting the block instance selects the legacy lookup. / インスタンスを省略して旧検索を基準にする。
+		$expected = vk_dynamic_if_block_render( $attributes, $main . do_blocks( $part ) );
+		$this->assertStringContainsString( $matches ? '<p>main</p>' : '<p>fallback</p>', $expected, '旧検索の基準値' );
+		$this->assertStringNotContainsString( $matches ? '<p>fallback</p>' : '<p>main</p>', $expected, '旧検索の基準値' );
+		$markup = $this->build_saved_block( $attributes, $main . $part );
+		wp_cache_flush();
+		// Render twice to include the cached judgement. / キャッシュ経由の判定も含めて2回描画する。
+		foreach ( array( 1, 2 ) as $pass ) {
+			$output = do_blocks( $markup );
+			$this->assertSame( $expected, $output, 'Custom HTML の else の外枠の位置 ' . $pass );
+			$this->assertStringNotContainsString( 'vk-dynamic-if-render-', $output );
+			$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $output );
+		}
+	}
+
+	/**
+	 * Supply Custom HTML else layouts and conditions. / Custom HTML ブロックの else の配置と条件を返す。
+	 *
+	 * @return array Test cases. / テストケース。
+	 */
+	public function provide_html_else_layouts() {
+		$class_names = array(
+			'vk-dynamic-if-else-block'           => 'vk-dynamic-if-else-block',
+			'wp-block-vk-blocks-dynamic-if-else' => 'wp-block-vk-blocks-dynamic-if-else',
+			'スペースの後に追加クラス'           => 'vk-dynamic-if-else-block extra',
+			'改行の後に追加クラス'               => "wp-block-vk-blocks-dynamic-if-else\nvk-dynamic-if-else-block",
+		);
+		$cases = array();
+		foreach ( array( 'conditions', 'legacy', 'request' ) as $mode ) {
+			foreach ( array( true, false ) as $matches ) {
+				foreach ( $class_names as $class_label => $class_name ) {
+					foreach ( array( 'Dynamic If の直下' => 0, 'グループの中' => 1 ) as $layout => $depth ) {
+						$cases[ $mode . ' ' . $class_label . ' ' . $layout . ' 条件' . (int) $matches ] = array( $matches, $mode, $class_name, $depth );
+					}
+				}
+			}
+		}
+		return $cases;
+	}
+
+	/**
+	 * Assign Custom HTML and block else wrappers to their own Dynamic If. / Custom HTML の else と else ブロックをそれぞれの Dynamic If に属させる。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content_nested() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$html_else = static function ( $text ) {
+			return '<div class="vk-dynamic-if-else-block"><p>' . $text . '</p></div>';
+		};
+		$block_else = static function ( $text ) {
+			return '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>' . $text . '</p></div></div>';
+		};
+		// Each layout lists whether the outer and inner else are written in Custom HTML. / 外側・内側の else を Custom HTML に書くかを配置ごとに指定する。
+		$layouts = array(
+			'外側に Custom HTML の else・内側に else ブロック' => array( true, false ),
+			'内側に Custom HTML の else・外側に else ブロック' => array( false, true ),
+			'外側・内側とも Custom HTML の else'              => array( true, true ),
+		);
+		foreach ( $layouts as $layout => list( $outer_html, $inner_html ) ) {
+			foreach ( array( 'conditions', 'legacy' ) as $mode ) {
+				foreach ( array( true, false ) as $outer_matches ) {
+					foreach ( array( true, false ) as $inner_matches ) {
+						// Build the inner block and its expected output. / 内側のブロックと期待する出力を組み立てる。
+						$inner_attributes = $this->build_attributes( $inner_matches, $mode );
+						if ( $inner_html ) {
+							$inner = $this->build_saved_block( $inner_attributes, '<p>inner-main</p>' . $this->build_saved_html_block( $html_else( 'inner-else' ) ) );
+							$inner_output = $inner_matches ? "<p>inner-main</p>\n" : $html_else( 'inner-else' ) . "\n";
+						} else {
+							$inner = $this->build_saved_block( $inner_attributes, '<p>inner-main</p>', '<p>inner-else</p>' );
+							$inner_output = $inner_matches ? '<p>inner-main</p>' : $block_else( 'inner-else' );
+						}
+						// Build the outer block and its expected output. / 外側のブロックと期待する出力を組み立てる。
+						$outer_attributes = $this->build_attributes( $outer_matches, $mode );
+						if ( $outer_html ) {
+							$markup = $this->build_saved_block( $outer_attributes, '<p>outer-main</p>' . $inner . $this->build_saved_html_block( $html_else( 'outer-else' ) ) );
+							$expected = $outer_matches ? '<p>outer-main</p>' . $inner_output . "\n" : $html_else( 'outer-else' ) . "\n";
+						} else {
+							$markup = $this->build_saved_block( $outer_attributes, '<p>outer-main</p>' . $inner, '<p>outer-else</p>' );
+							$expected = $outer_matches ? '<p>outer-main</p>' . $inner_output : $block_else( 'outer-else' );
+						}
+						$name = sprintf( '%s %s 外側条件%d 内側条件%d', $layout, $mode, $outer_matches, $inner_matches );
+						wp_cache_flush();
+						foreach ( array( 1, 2 ) as $pass ) {
+							$output = do_blocks( $markup );
+							$this->assertSame( $expected, $output, $name . ' ' . $pass );
+							$this->assertStringNotContainsString( 'vk-dynamic-if-render-', $output, $name );
+							$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $output, $name );
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Keep Custom HTML that does not start with an else wrapper in the main content. / else の外枠で始まらない Custom HTML ブロックを本文として扱う。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content_middle() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$else_output = '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>';
+		$test_cases = array(
+			array(
+				'test_condition_name' => '段落の後に else の外枠がある場合 => 本文として表示',
+				'html'                => '<p>intro</p><div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+			),
+			array(
+				'test_condition_name' => 'テキストの後に旧クラス名の外枠がある場合 => 本文として表示',
+				'html'                => 'intro <div class="wp-block-vk-blocks-dynamic-if-else"><p>authored</p></div>',
+			),
+			array(
+				'test_condition_name' => '先頭のクラス名が else の外枠のクラス名でない場合 => 本文として表示',
+				'html'                => '<div class="note vk-dynamic-if-else-block"><p>authored</p></div>',
+			),
+			array(
+				'test_condition_name' => '先頭のクラス名が else の外枠のクラス名に文字が続く別の名前の場合 => 本文として表示',
+				'html'                => '<div class="vk-dynamic-if-else-block-note"><p>authored</p></div>',
+			),
+			array(
+				'test_condition_name' => '先頭のクラス名が旧クラス名に __label が続く名前の場合 => 本文として表示',
+				'html'                => '<div class="wp-block-vk-blocks-dynamic-if-else__label"><p>authored</p></div>',
+			),
+		);
+		foreach ( $test_cases as $case ) {
+			foreach ( array( 'conditions', 'legacy' ) as $mode ) {
+				foreach ( array( true, false ) as $matches ) {
+					foreach ( array( true, false ) as $has_else ) {
+						$attributes = $this->build_attributes( $matches, $mode );
+						$markup = $this->build_saved_block( $attributes, '<p>main</p>' . $this->build_saved_html_block( $case['html'] ), $has_else ? '<p>fallback</p>' : null );
+						$expected = $matches ? "<p>main</p>\n" . $case['html'] . "\n" : ( $has_else ? $else_output : '' );
+						$name = sprintf( '%s %s 条件%d else ブロック%d', $case['test_condition_name'], $mode, $matches, $has_else );
+						wp_cache_flush();
+						foreach ( array( 1, 2 ) as $pass ) {
+							$output = do_blocks( $markup );
+							$this->assertSame( $expected, $output, $name . ' ' . $pass );
+							$this->assertStringNotContainsString( 'vk-dynamic-if-render-', $output, $name );
+							$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $output, $name );
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Provide Custom HTML start-tag forms. / Custom HTML の開始タグの形を返す。
+	 *
+	 * @return array Start-tag cases. / 開始タグのケース。
+	 */
+	public static function provide_html_else_start_tags() {
+		$test_cases = array(
+			array(
+				'test_condition_name' => '段落 => そのまま',
+				'html'                => '<p>text</p>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => '途中に else の外枠 => そのまま',
+				'html'                => '<p>intro</p><div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => '先頭のクラス名が else の外枠のクラス名でない => そのまま',
+				'html'                => '<div class="note vk-dynamic-if-else-block"><p>authored</p></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'コメントの後に else の外枠 => else ブロックと同じ目印を付ける',
+				'html'                => '<!-- note --><div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => '閉じていないコメントで始まる => そのまま',
+				'html'                => '<!-- note <div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠の文字列の途中で終わる => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => '空白のみ => そのまま',
+				'html'                => " \t",
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => '空 => そのまま',
+				'html'                => '',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠で始まる => else ブロックと同じ目印を付ける',
+				'html'                => '<div class="vk-dynamic-if-else-block"><p>fallback</p></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else ブロックの保存形式 => else ブロックと同じ目印を付ける',
+				'html'                => '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'ラベル付きの else ブロックの保存形式 => else ブロックと同じ目印を付ける',
+				'html'                => '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__label"><span>Else</span></div><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の後にスペースと追加クラス => else ブロックと同じ目印を付ける',
+				'html'                => '<div class="vk-dynamic-if-else-block extra"><p>fallback</p></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => '旧クラス名の後にタブと追加クラス => else ブロックと同じ目印を付ける',
+				'html'                => "<div class=\"wp-block-vk-blocks-dynamic-if-else\tvk-dynamic-if-else-block\"><p>fallback</p></div>",
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の後に LF と追加クラス => else ブロックと同じ目印を付ける',
+				'html'                => "<div class=\"vk-dynamic-if-else-block\nextra\"><p>fallback</p></div>",
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の後に FF と追加クラス => else ブロックと同じ目印を付ける',
+				'html'                => "<div class=\"vk-dynamic-if-else-block\fextra\"><p>fallback</p></div>",
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => '旧クラス名の後に CR と追加クラス => else ブロックと同じ目印を付ける',
+				'html'                => "<div class=\"wp-block-vk-blocks-dynamic-if-else\rextra\"><p>fallback</p></div>",
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名に文字が続く別のクラス名 => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else-block-note"><p>authored</p></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名に __label が続くクラス名 => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else-block__label"><span>Else</span></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => '旧クラス名に __content が続くクラス名 => そのまま',
+				'html'                => '<div class="wp-block-vk-blocks-dynamic-if-else__content"><p>authored</p></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の直後に垂直タブ（HTML の空白ではない） => そのまま',
+				'html'                => "<div class=\"vk-dynamic-if-else-block\vextra\"><p>authored</p></div>",
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠の class 属性の後に別の属性 => else ブロックと同じ目印を付ける',
+				'html'                => '<div class="vk-dynamic-if-else-block" id="fallback"><p>fallback</p></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の直後で終わる => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else-block',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の後に追加クラスが続き、閉じ引用符が無い => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else-block other',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠の class 属性は閉じているが、開始タグの > が無い => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else-block"',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠の開始タグの > が無いまま、次のタグが続く => そのまま',
+				'html'                => "<div class=\"vk-dynamic-if-else-block\"\n<p>authored</p>",
+				'marked'              => false,
+			),
+		);
+		// Start-tag forms for both wrapper classes. / 両方の外枠クラスで開始タグの形を列挙する。
+		$wrapper_cases = array(
+			'属性なし' => array( '">', true ),
+			'空白の後にタグ終端' => array( '" >', true ),
+			'自己終了' => array( '"/>', true ),
+			'空白付き自己終了' => array( '" />', true ),
+			'値なし属性' => array( '" hidden>', true ),
+			'値なし属性3個' => array( '" hidden inert itemscope>', true ),
+			'二重引用符' => array( '" title="a">', true ),
+			'単一引用符' => array( '" title=\'a\'>', true ),
+			'引用符なし' => array( '" title=a>', true ),
+			'空の二重引用符' => array( '" title="">', true ),
+			'空の単一引用符' => array( '" title=\'\'>', true ),
+			'等号の前後に空白' => array( "\" title \t=\n \"a\">", true ),
+			'混在する属性3個' => array( '" title="a" id=\'b\' data-x=c>', true ),
+			'タブ区切り' => array( "\"\ttitle=\"a\"\tid='b'>", true ),
+			'LF区切り' => array( "\"\ntitle=\"a\"\nid=b>", true ),
+			'FF区切り' => array( "\"\ftitle=\"a\">", true ),
+			'CR区切り' => array( "\"\rtitle=\"a\">", true ),
+			'二重引用符と自己終了' => array( '" title="a"/>', true ),
+			'単一引用符と自己終了' => array( '" title=\'a\' />', true ),
+			'引用符なしと自己終了' => array( '" title=a/>', true ),
+			'値なし属性と自己終了' => array( '" hidden/>', true ),
+			'引用符なしのスラッシュ' => array( '" title=a/b>', true ),
+			'二重引用符の中に単一引用符' => array( '" title="a\'b">', true ),
+			'単一引用符の中に二重引用符' => array( '" title=\'a"b\'>', true ),
+			'二重引用符が閉じていない' => array( '" title="a>', false ),
+			'単一引用符が閉じていない' => array( '" title=\'a>', false ),
+			'二重引用符が末尾で閉じていない' => array( '" title="a', false ),
+			'単一引用符が末尾で閉じていない' => array( '" title=\'a', false ),
+			'引用符なしの値の後にタグ終端がない' => array( '" title=a', false ),
+			'等号の後に値がない' => array( '" title=>', false ),
+			'等号で文字列が終わる' => array( '" title=', false ),
+			'classの後に区切りがない' => array( '"title="a">', false ),
+			'二重引用符属性の後に区切りがない' => array( '" title="a"id=b>', false ),
+			'単一引用符属性の後に区切りがない' => array( '" title=\'a\'id=b>', false ),
+			'引用符なしの値に等号' => array( '" title=a=id=b>', false ),
+			'引用符なしの値に二重引用符' => array( '" title=a"b>', false ),
+			'引用符なしの値に単一引用符' => array( '" title=a\'b>', false ),
+			'引用符なしの値にバッククォート' => array( '" title=a`b>', false ),
+			'属性名に引用符' => array( '" ti"tle=a>', false ),
+			'属性名の先頭に等号' => array( '" =a>', false ),
+			'属性の前にスラッシュ' => array( '" / hidden>', false ),
+			'スラッシュの後に空白' => array( '" / >', false ),
+			'閉じ引用符の後にタグ終端がない' => array( '" title="a"', false ),
+			'値なし属性の後にタグ終端がない' => array( '" hidden', false ),
+			'属性名の途中に次のタグ' => array( '" tit<p>x</p>', false ),
+			'引用符なしの値に次のタグ' => array( '" title=a<p>x</p>', false ),
+			'閉じ引用符の後に次のタグ' => array( '" title="a"<p>x</p>', false ),
+			'classの後に次のタグ' => array( '" <p>x</p>', false ),
+			'クラス名の直後で文字列が終わる' => array( '', false ),
+			'クラス名の直後がLFで文字列が終わる' => array( "\n", false ),
+			'クラス名の後の空白でclassが閉じる' => array( ' ">', true ),
+			'クラス名の後のLFでclassが閉じる' => array( "\n\">", true ),
+			'追加クラスに小なり記号' => array( ' other<x">', false ),
+			'追加クラスに大なり記号' => array( ' other>x">', false ),
+			'追加クラスの後の引用符がない' => array( "\nother", false ),
+			'クラス名の直後が文字' => array( '-other">', false ),
+			'クラス名の直後が垂直タブ' => array( "\vother\">", false ),
+			'属性区切りが垂直タブ' => array( "\"\vhidden>", false ),
+			'二重引用符の中に大なり記号' => array( '" title="a>b">', true ),
+			'二重引用符が閉じず値に大なり記号' => array( '" title="a>b>', false ),
+			'二重引用符の中に小なり記号' => array( '" title="a<b">', true ),
+			'二重引用符が閉じず値に小なり記号' => array( '" title="a<b>', false ),
+			'二重引用符の中に等号' => array( '" title="a=b">', true ),
+			'二重引用符が閉じず値に等号' => array( '" title="a=b>', false ),
+			'二重引用符の中に小なり大なり等号' => array( '" title="a<>b=c">', true ),
+			'二重引用符が閉じず値に小なり大なり等号' => array( '" title="a<>b=c>', false ),
+			'単一引用符の中に大なり記号' => array( '" title=\'a>b\'>', true ),
+			'単一引用符が閉じず値に大なり記号' => array( '" title=\'a>b>', false ),
+			'単一引用符の中に小なり記号' => array( '" title=\'a<b\'>', true ),
+			'単一引用符が閉じず値に小なり記号' => array( '" title=\'a<b>', false ),
+			'単一引用符の中に等号' => array( '" title=\'a=b\'>', true ),
+			'単一引用符が閉じず値に等号' => array( '" title=\'a=b>', false ),
+			'単一引用符の中に小なり大なり等号' => array( '" title=\'a<>b=c\'>', true ),
+			'単一引用符が閉じず値に小なり大なり等号' => array( '" title=\'a<>b=c>', false ),
+			'属性1個・二重引用符・タグ終端あり' => array( '" data-0="v">', true ),
+			'属性1個・二重引用符・タグ終端なし' => array( '" data-0="v"', false ),
+			'属性1個・二重引用符・最後の引用符なし' => array( '" data-0="v>', false ),
+			'属性1個・単一引用符・タグ終端あり' => array( '" data-0=\'v\'>', true ),
+			'属性1個・単一引用符・タグ終端なし' => array( '" data-0=\'v\'', false ),
+			'属性1個・単一引用符・最後の引用符なし' => array( '" data-0=\'v>', false ),
+			'属性1個・引用符なし・タグ終端あり' => array( '" data-0=v>', true ),
+			'属性1個・引用符なし・タグ終端なし' => array( '" data-0=v', false ),
+			'属性2個・二重引用符・タグ終端あり' => array( '" data-0="v" data-1="v">', true ),
+			'属性2個・二重引用符・タグ終端なし' => array( '" data-0="v" data-1="v"', false ),
+			'属性2個・二重引用符・最後の引用符なし' => array( '" data-0="v" data-1="v>', false ),
+			'属性2個・単一引用符・タグ終端あり' => array( '" data-0=\'v\' data-1=\'v\'>', true ),
+			'属性2個・単一引用符・タグ終端なし' => array( '" data-0=\'v\' data-1=\'v\'', false ),
+			'属性2個・単一引用符・最後の引用符なし' => array( '" data-0=\'v\' data-1=\'v>', false ),
+			'属性2個・引用符なし・タグ終端あり' => array( '" data-0=v data-1=v>', true ),
+			'属性2個・引用符なし・タグ終端なし' => array( '" data-0=v data-1=v', false ),
+			'属性3個・二重引用符・タグ終端あり' => array( '" data-0="v" data-1="v" data-2="v">', true ),
+			'属性3個・二重引用符・タグ終端なし' => array( '" data-0="v" data-1="v" data-2="v"', false ),
+			'属性3個・二重引用符・最後の引用符なし' => array( '" data-0="v" data-1="v" data-2="v>', false ),
+			'属性3個・単一引用符・タグ終端あり' => array( '" data-0=\'v\' data-1=\'v\' data-2=\'v\'>', true ),
+			'属性3個・単一引用符・タグ終端なし' => array( '" data-0=\'v\' data-1=\'v\' data-2=\'v\'', false ),
+			'属性3個・単一引用符・最後の引用符なし' => array( '" data-0=\'v\' data-1=\'v\' data-2=\'v>', false ),
+			'属性3個・引用符なし・タグ終端あり' => array( '" data-0=v data-1=v data-2=v>', true ),
+			'属性3個・引用符なし・タグ終端なし' => array( '" data-0=v data-1=v data-2=v', false ),
+		);
+		foreach ( array( 'vk-dynamic-if-else-block', 'wp-block-vk-blocks-dynamic-if-else' ) as $class_name ) {
+			foreach ( $wrapper_cases as $name => $case ) {
+				$test_cases[] = array( $class_name . ' / ' . $name, '<div class="' . $class_name . $case[0], $case[1] );
+			}
+			$test_cases[] = array( 'classが先頭の属性ではない / ' . $class_name, '<div id="a" class="' . $class_name . '">', false );
+			$test_cases[] = array( '大文字のDIV / ' . $class_name, '<DIV class="' . $class_name . '">', false );
+			$test_cases[] = array( 'classが単一引用符 / ' . $class_name, "<div class='" . $class_name . "'>", false );
+		}
+		return $test_cases;
+	}
+
+	/**
+	 * Check Custom HTML start tags. / Custom HTML の開始タグを確認する。
+	 *
+	 * @dataProvider provide_html_else_start_tags
+	 * @param string $test_condition_name Case label. / ケース名。
+	 * @param string $html Custom HTML. / Custom HTML。
+	 * @param bool   $marked Whether to mark the wrapper. / 外枠に目印を付けるか。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content_passthrough( $test_condition_name, $html, $marked ) {
+		// Record each Custom HTML result just before this plugin's filter. / このプラグインのフィルターの直前の Custom HTML ブロックの出力を記録する。
+		$observed = array();
+		$observe = static function ( $content ) use ( &$observed ) {
+			$observed[] = $content;
+			return $content;
+		};
+		add_filter( 'render_block_core/html', $observe, PHP_INT_MAX - 1 );
+		try {
+			$observed = array();
+			$output = do_blocks( $this->build_saved_html_block( $html ) );
+			$this->assertCount( 1, $observed, $test_condition_name );
+			$expected = $marked ? vk_dynamic_if_block_mark_else_content( $observed[0] ) : $observed[0];
+			$this->assertSame( $expected, $output, $test_condition_name );
+			// Call it directly with and without a line break after the content. / 中身の後の改行の有無それぞれで、直接呼び出して確かめる。
+			foreach ( array( '' => '（直接呼び出し）', "\n" => '（改行付きで直接呼び出し）' ) as $suffix => $label ) {
+				$direct_html = $html . $suffix;
+				$this->assertSame( $marked ? vk_dynamic_if_block_mark_else_content( $direct_html ) : $direct_html, vk_dynamic_if_block_mark_html_else_content( $direct_html ), $test_condition_name . $label );
+			}
+			$this->assertSame( array( 'kept' ), vk_dynamic_if_block_mark_html_else_content( array( 'kept' ) ), '文字列以外 => そのまま' );
+		} finally {
+			remove_filter( 'render_block_core/html', $observe, PHP_INT_MAX - 1 );
+		}
+	}
+
+	/**
+	 * Render Custom HTML with comments before an else wrapper. / else の外枠の前にコメントがある Custom HTML ブロックを描画する。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content_after_comments() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$test_cases = array(
+			array(
+				'test_condition_name' => 'コメントの後に else の外枠がある場合 => 成立で本文・不成立で else',
+				'html'                => '<!-- note --><div class="vk-dynamic-if-else-block"><p>fallback</p></div>',
+				'expected_matched'    => "<p>main</p>\n",
+				'expected_unmatched'  => "<!-- note --><div class=\"vk-dynamic-if-else-block\"><p>fallback</p></div>\n",
+			),
+			array(
+				'test_condition_name' => '複数のコメントと空白の後に旧クラス名の外枠がある場合 => 成立で本文・不成立で else',
+				'html'                => "<!-- first -->\n<!-- second --> <div class=\"wp-block-vk-blocks-dynamic-if-else\"><p>fallback</p></div>",
+				'expected_matched'    => "<p>main</p>\n",
+				'expected_unmatched'  => "<!-- first -->\n<!-- second --> <div class=\"wp-block-vk-blocks-dynamic-if-else\"><p>fallback</p></div>\n",
+			),
+			array(
+				'test_condition_name' => 'コメントとテキストの後に else の外枠がある場合 => 本文として表示',
+				'html'                => '<!-- note -->intro <div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+				'expected_matched'    => "<p>main</p>\n<!-- note -->intro <div class=\"vk-dynamic-if-else-block\"><p>authored</p></div>\n",
+				'expected_unmatched'  => '',
+			),
+		);
+		foreach ( $test_cases as $case ) {
+			foreach ( array( 'conditions', 'legacy', 'request' ) as $mode ) {
+				foreach ( array( true, false ) as $matches ) {
+					// Place the Custom HTML block right after the main content. / 本文の直後に Custom HTML ブロックを置く。
+					$markup = $this->build_saved_block( $this->build_attributes( $matches, $mode ), '<p>main</p>' . $this->build_saved_html_block( $case['html'] ) );
+					$expected = $matches ? $case['expected_matched'] : $case['expected_unmatched'];
+					$name = sprintf( '%s %s 条件%d', $case['test_condition_name'], $mode, $matches );
+					wp_cache_flush();
+					// Render twice to include the cached judgement. / キャッシュ経由の判定も含めて2回描画する。
+					foreach ( array( 1, 2 ) as $pass ) {
+						$output = do_blocks( $markup );
+						$this->assertSame( $expected, $output, $name . ' ' . $pass );
+						$this->assertStringNotContainsString( 'vk-dynamic-if-render-', $output, $name );
+						$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $output, $name );
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Return the same marker within a request and a new one per request start time. / 同じリクエストでは同じ目印、開始時刻が変わると新しい目印を返す。
+	 */
+	public function test_vk_dynamic_if_block_get_else_marker() {
+		$original_time = $_SERVER['REQUEST_TIME_FLOAT'] ?? null;
+		$test_cases = array(
+			array(
+				'test_condition_name' => '1つ目の開始時刻 => 新しい目印',
+				'request_time'        => 1700000000.25,
+			),
+			array(
+				'test_condition_name' => '2つ目の開始時刻 => 新しい目印',
+				'request_time'        => 1700000001.5,
+			),
+			array(
+				'test_condition_name' => '開始時刻なし => 新しい目印',
+				'request_time'        => null,
+			),
+		);
+		$markers = array();
+		$attributes = array();
+		try {
+			foreach ( $test_cases as $case ) {
+				$this->set_request_time( $case['request_time'] );
+				$marker = vk_dynamic_if_block_get_else_marker();
+				$attribute = vk_dynamic_if_block_get_else_attribute();
+				$this->assertSame( $marker, vk_dynamic_if_block_get_else_marker(), $case['test_condition_name'] . '（同じリクエストの2回目）' );
+				$this->assertSame( $attribute, vk_dynamic_if_block_get_else_attribute(), $case['test_condition_name'] . '（同じリクエストの2回目の属性）' );
+				$this->assertMatchesRegularExpression( '/^<!-- vk-dynamic-if-render-[0-9a-f]{32} -->$/', $marker, $case['test_condition_name'] . '（目印の形式）' );
+				$this->assertSame( ' data-vk-dynamic-if-else="' . hash( 'sha256', $marker ) . '"', $attribute, $case['test_condition_name'] . '（属性の値）' );
+				$this->assertNotContains( $marker, $markers, $case['test_condition_name'] . '（前の目印と異なる）' );
+				$this->assertNotContains( $attribute, $attributes, $case['test_condition_name'] . '（前の属性と異なる）' );
+				$markers[] = $marker;
+				$attributes[] = $attribute;
+			}
+		} finally {
+			$this->set_request_time( $original_time );
+		}
+	}
+
+	/**
+	 * Keep an earlier marker and attribute as part of the main content. / 以前の目印と属性は本文の一部のまま扱う。
+	 */
+	public function test_vk_dynamic_if_block_render_other_request_marker() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$original_time = $_SERVER['REQUEST_TIME_FLOAT'] ?? null;
+		$else_output = '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>';
+		try {
+			// Marker and attribute at an earlier start time. / 以前の開始時刻の目印と属性。
+			$this->set_request_time( 1700000000.25 );
+			$other_marker = vk_dynamic_if_block_get_else_marker();
+			$other_attribute = vk_dynamic_if_block_get_else_attribute();
+			// The current marker differs from the earlier one. / 現在の目印は以前のものと異なる。
+			$this->set_request_time( 1700000001.5 );
+			$this->assertNotSame( $other_marker, vk_dynamic_if_block_get_else_marker() );
+			$html = $other_marker . '<p' . $other_attribute . '>stale</p>';
+			foreach ( array( 'conditions', 'legacy', 'request' ) as $mode ) {
+				foreach ( array( true, false ) as $matches ) {
+					$attributes = $this->build_attributes( $matches, $mode );
+					$markup = $this->build_saved_block( $attributes, '<p>main</p>' . $this->build_saved_html_block( $html ), '<p>fallback</p>' );
+					$expected = $matches ? "<p>main</p>\n" . $html . "\n" : $else_output;
+					wp_cache_flush();
+					foreach ( array( 1, 2 ) as $pass ) {
+						$this->assertSame( $expected, do_blocks( $markup ), $mode . ' 条件' . (int) $matches . ' 別のリクエストの目印を含む本文 ' . $pass );
+					}
+				}
+			}
+		} finally {
+			$this->set_request_time( $original_time );
+		}
 	}
 }
