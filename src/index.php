@@ -64,6 +64,9 @@ add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_
 /**
  * Mark a Custom HTML result that starts with an else wrapper. / else の外枠で始まる Custom HTML ブロックの出力に else の切れ目を付ける。
  *
+ * Leading whitespace and HTML comments are skipped before the wrapper.
+ * 外枠より前にある先頭の空白と HTML コメントは読み飛ばす。
+ *
  * @param mixed $content Rendered HTML. / 描画済み HTML。
  * @return mixed HTML with an else boundary, or the received value as is. / else の切れ目を含む HTML。対象外は受け取った値のまま。
  */
@@ -71,10 +74,15 @@ function vk_dynamic_if_block_mark_html_else_content( $content ) {
 	if ( ! is_string( $content ) ) {
 		return $content;
 	}
-	// Mark only when an else wrapper comes first after leading whitespace. / 先頭の空白の直後が else の外枠のときだけ切れ目を付ける。
-	$whitespace_length = strspn( $content, " \t\n\r\f\v" );
+	// Position after leading whitespace and comments, or after whitespace only if the pattern fails. / 先頭の空白とコメントの後の位置。正規表現が失敗したときは空白の後。
+	// Same pattern as vk_dynamic_if_block_mark_else_content(); change both together. / vk_dynamic_if_block_mark_else_content() と同じ形のため、変えるときは両方そろえる。
+	$prefix_length = strspn( $content, " \t\n\r\f\v" );
+	if ( 1 === preg_match( '/^(?>\s*<!--.*?-->)*+\s*/s', $content, $prefix_match ) ) {
+		$prefix_length = strlen( $prefix_match[0] );
+	}
+	// Mark only when an else wrapper comes first after them. / その直後が else の外枠のときだけ切れ目を付ける。
 	foreach ( array( '<div class="vk-dynamic-if-else-block', '<div class="wp-block-vk-blocks-dynamic-if-else' ) as $wrapper ) {
-		if ( substr( $content, $whitespace_length, strlen( $wrapper ) ) === $wrapper ) {
+		if ( substr( $content, $prefix_length, strlen( $wrapper ) ) === $wrapper ) {
 			return vk_dynamic_if_block_mark_else_content( $content );
 		}
 	}

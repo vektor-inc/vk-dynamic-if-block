@@ -1011,8 +1011,13 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 				'marked'              => false,
 			),
 			array(
-				'test_condition_name' => 'コメントの後に else の外枠 => そのまま',
+				'test_condition_name' => 'コメントの後に else の外枠 => else ブロックと同じ目印を付ける',
 				'html'                => '<!-- note --><div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => '閉じていないコメントで始まる => そのまま',
+				'html'                => '<!-- note <div class="vk-dynamic-if-else-block"><p>authored</p></div>',
 				'marked'              => false,
 			),
 			array(
@@ -1055,6 +1060,51 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 			$this->assertSame( array( 'kept' ), vk_dynamic_if_block_mark_html_else_content( array( 'kept' ) ), '文字列以外 => そのまま' );
 		} finally {
 			remove_filter( 'render_block_core/html', $observe, PHP_INT_MAX - 1 );
+		}
+	}
+
+	/**
+	 * Render Custom HTML with comments before an else wrapper. / else の外枠の前にコメントがある Custom HTML ブロックを描画する。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content_after_comments() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$test_cases = array(
+			array(
+				'test_condition_name' => 'コメントの後に else の外枠がある場合 => 成立で本文・不成立で else',
+				'html'                => '<!-- note --><div class="vk-dynamic-if-else-block"><p>fallback</p></div>',
+				'expected_matched'    => "<p>main</p>\n",
+				'expected_unmatched'  => "<!-- note --><div class=\"vk-dynamic-if-else-block\"><p>fallback</p></div>\n",
+			),
+			array(
+				'test_condition_name' => '複数のコメントと空白の後に旧クラス名の外枠がある場合 => 成立で本文・不成立で else',
+				'html'                => "<!-- first -->\n<!-- second --> <div class=\"wp-block-vk-blocks-dynamic-if-else\"><p>fallback</p></div>",
+				'expected_matched'    => "<p>main</p>\n",
+				'expected_unmatched'  => "<!-- first -->\n<!-- second --> <div class=\"wp-block-vk-blocks-dynamic-if-else\"><p>fallback</p></div>\n",
+			),
+			array(
+				'test_condition_name' => '閉じていないコメントで始まる場合 => 本文として表示',
+				'html'                => '<!-- note <div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+				'expected_matched'    => "<p>main</p>\n<!-- note <div class=\"vk-dynamic-if-else-block\"><p>authored</p></div>\n",
+				'expected_unmatched'  => '',
+			),
+		);
+		foreach ( $test_cases as $case ) {
+			foreach ( array( 'conditions', 'legacy', 'request' ) as $mode ) {
+				foreach ( array( true, false ) as $matches ) {
+					// Place the Custom HTML block right after the main content. / 本文の直後に Custom HTML ブロックを置く。
+					$markup = $this->build_saved_block( $this->build_attributes( $matches, $mode ), '<p>main</p>' . $this->build_saved_html_block( $case['html'] ) );
+					$expected = $matches ? $case['expected_matched'] : $case['expected_unmatched'];
+					$name = sprintf( '%s %s 条件%d', $case['test_condition_name'], $mode, $matches );
+					wp_cache_flush();
+					// Render twice to include the cached judgement. / キャッシュ経由の判定も含めて2回描画する。
+					foreach ( array( 1, 2 ) as $pass ) {
+						$output = do_blocks( $markup );
+						$this->assertSame( $expected, $output, $name . ' ' . $pass );
+						$this->assertStringNotContainsString( 'vk-dynamic-if-render-', $output, $name );
+						$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $output, $name );
+					}
+				}
+			}
 		}
 	}
 
