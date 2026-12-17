@@ -55,6 +55,27 @@ function vk_dynamic_if_block_mark_else_content( $content ) {
 add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_else_content', PHP_INT_MAX );
 
 /**
+ * Mark a Custom HTML result that starts with an else wrapper. / else の外枠で始まる Custom HTML ブロックの出力に else の切れ目を付ける。
+ *
+ * @param mixed $content Rendered HTML. / 描画済み HTML。
+ * @return mixed HTML with an else boundary, or the received value as is. / else の切れ目を含む HTML。対象外は受け取った値のまま。
+ */
+function vk_dynamic_if_block_mark_html_else_content( $content ) {
+	if ( ! is_string( $content ) ) {
+		return $content;
+	}
+	// Mark only when an else wrapper comes first after leading whitespace. / 先頭の空白の直後が else の外枠のときだけ切れ目を付ける。
+	$whitespace_length = strspn( $content, " \t\n\r\f\v" );
+	foreach ( array( '<div class="vk-dynamic-if-else-block', '<div class="wp-block-vk-blocks-dynamic-if-else' ) as $wrapper ) {
+		if ( substr( $content, $whitespace_length, strlen( $wrapper ) ) === $wrapper ) {
+			return vk_dynamic_if_block_mark_else_content( $content );
+		}
+	}
+	return $content;
+}
+add_filter( 'render_block_core/html', 'vk_dynamic_if_block_mark_html_else_content', PHP_INT_MAX );
+
+/**
  * Remove request markers from rendered content. / 描画結果からリクエストの目印を取り除く。
  *
  * @param string $content Rendered HTML. / 描画済み HTML。

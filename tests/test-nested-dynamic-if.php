@@ -52,6 +52,16 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Build a saved Custom HTML block. / Custom HTML ブロックの保存形式を組み立てる。
+	 *
+	 * @param string $html Block HTML. / ブロックの HTML。
+	 * @return string Saved markup. / 保存形式。
+	 */
+	private function build_saved_html_block( $html ) {
+		return "<!-- wp:html -->\n" . $html . "\n<!-- /wp:html -->";
+	}
+
+	/**
 	 * Render all two-level condition/else combinations twice. / 2段の条件・else の全組み合わせを2回描画する。
 	 *
 	 * @dataProvider provide_nested_combinations
@@ -820,5 +830,218 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 		}
 		$block = new WP_Block( parse_blocks( $this->build_saved_block( $this->build_attributes( false ), '' ) )[0] );
 		$this->assertSame( '<div class="vk-dynamic-if-else-block">firstsecond</div>', vk_dynamic_if_block_render( $this->build_attributes( false ), $html, $block ) );
+	}
+
+	/**
+	 * Compare a Custom HTML else wrapper with the legacy lookup. / Custom HTML ブロックに書いた else の外枠を旧検索と比較する。
+	 *
+	 * @dataProvider provide_html_else_layouts
+	 * @param bool   $matches Condition result. / 条件の成立・不成立。
+	 * @param string $mode Attribute format. / 属性形式。
+	 * @param string $class_name Else wrapper class. / else の外枠クラス。
+	 * @param int    $depth Group depth. / グループの深さ。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content( $matches, $mode, $class_name, $depth ) {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$attributes = $this->build_attributes( $matches, $mode );
+		$main = "\n<p>main</p>\n";
+		$part = $this->build_saved_html_block( '<div class="' . $class_name . '"><p>fallback</p></div>' );
+		for ( $level = 0; $level < $depth; ++$level ) {
+			$part = '<!-- wp:group --><div class="wp-block-group">' . $part . '</div><!-- /wp:group -->';
+		}
+		// Omitting the block instance selects the legacy lookup. / インスタンスを省略して旧検索を基準にする。
+		$expected = vk_dynamic_if_block_render( $attributes, $main . do_blocks( $part ) );
+		$this->assertStringContainsString( $matches ? '<p>main</p>' : '<p>fallback</p>', $expected, '旧検索の基準値' );
+		$this->assertStringNotContainsString( $matches ? '<p>fallback</p>' : '<p>main</p>', $expected, '旧検索の基準値' );
+		$markup = $this->build_saved_block( $attributes, $main . $part );
+		wp_cache_flush();
+		// Render twice to include the cached judgement. / キャッシュ経由の判定も含めて2回描画する。
+		foreach ( array( 1, 2 ) as $pass ) {
+			$output = do_blocks( $markup );
+			$this->assertSame( $expected, $output, 'Custom HTML の else の外枠の位置 ' . $pass );
+			$this->assertStringNotContainsString( 'vk-dynamic-if-render-', $output );
+			$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $output );
+		}
+	}
+
+	/**
+	 * Supply Custom HTML else layouts and conditions. / Custom HTML ブロックの else の配置と条件を返す。
+	 *
+	 * @return array Test cases. / テストケース。
+	 */
+	public function provide_html_else_layouts() {
+		$cases = array();
+		foreach ( array( 'conditions', 'legacy', 'request' ) as $mode ) {
+			foreach ( array( true, false ) as $matches ) {
+				foreach ( array( 'vk-dynamic-if-else-block', 'wp-block-vk-blocks-dynamic-if-else' ) as $class_name ) {
+					foreach ( array( 'Dynamic If の直下' => 0, 'グループの中' => 1 ) as $layout => $depth ) {
+						$cases[ $mode . ' ' . $class_name . ' ' . $layout . ' 条件' . (int) $matches ] = array( $matches, $mode, $class_name, $depth );
+					}
+				}
+			}
+		}
+		return $cases;
+	}
+
+	/**
+	 * Assign Custom HTML and block else wrappers to their own Dynamic If. / Custom HTML の else と else ブロックをそれぞれの Dynamic If に属させる。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content_nested() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$html_else = static function ( $text ) {
+			return '<div class="vk-dynamic-if-else-block"><p>' . $text . '</p></div>';
+		};
+		$block_else = static function ( $text ) {
+			return '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>' . $text . '</p></div></div>';
+		};
+		// Each layout lists whether the outer and inner else are written in Custom HTML. / 外側・内側の else を Custom HTML に書くかを配置ごとに指定する。
+		$layouts = array(
+			'外側に Custom HTML の else・内側に else ブロック' => array( true, false ),
+			'内側に Custom HTML の else・外側に else ブロック' => array( false, true ),
+			'外側・内側とも Custom HTML の else'              => array( true, true ),
+		);
+		foreach ( $layouts as $layout => list( $outer_html, $inner_html ) ) {
+			foreach ( array( 'conditions', 'legacy' ) as $mode ) {
+				foreach ( array( true, false ) as $outer_matches ) {
+					foreach ( array( true, false ) as $inner_matches ) {
+						// Build the inner block and its expected output. / 内側のブロックと期待する出力を組み立てる。
+						$inner_attributes = $this->build_attributes( $inner_matches, $mode );
+						if ( $inner_html ) {
+							$inner = $this->build_saved_block( $inner_attributes, '<p>inner-main</p>' . $this->build_saved_html_block( $html_else( 'inner-else' ) ) );
+							$inner_output = $inner_matches ? "<p>inner-main</p>\n" : $html_else( 'inner-else' ) . "\n";
+						} else {
+							$inner = $this->build_saved_block( $inner_attributes, '<p>inner-main</p>', '<p>inner-else</p>' );
+							$inner_output = $inner_matches ? '<p>inner-main</p>' : $block_else( 'inner-else' );
+						}
+						// Build the outer block and its expected output. / 外側のブロックと期待する出力を組み立てる。
+						$outer_attributes = $this->build_attributes( $outer_matches, $mode );
+						if ( $outer_html ) {
+							$markup = $this->build_saved_block( $outer_attributes, '<p>outer-main</p>' . $inner . $this->build_saved_html_block( $html_else( 'outer-else' ) ) );
+							$expected = $outer_matches ? '<p>outer-main</p>' . $inner_output . "\n" : $html_else( 'outer-else' ) . "\n";
+						} else {
+							$markup = $this->build_saved_block( $outer_attributes, '<p>outer-main</p>' . $inner, '<p>outer-else</p>' );
+							$expected = $outer_matches ? '<p>outer-main</p>' . $inner_output : $block_else( 'outer-else' );
+						}
+						$name = sprintf( '%s %s 外側条件%d 内側条件%d', $layout, $mode, $outer_matches, $inner_matches );
+						wp_cache_flush();
+						foreach ( array( 1, 2 ) as $pass ) {
+							$output = do_blocks( $markup );
+							$this->assertSame( $expected, $output, $name . ' ' . $pass );
+							$this->assertStringNotContainsString( 'vk-dynamic-if-render-', $output, $name );
+							$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $output, $name );
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Keep Custom HTML with an else wrapper after other content in the main content. / 途中に else の外枠がある Custom HTML ブロックを本文として扱う。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content_middle() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$else_output = '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>';
+		$test_cases = array(
+			array(
+				'test_condition_name' => '段落の後に else の外枠がある場合 => 本文として表示',
+				'html'                => '<p>intro</p><div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+			),
+			array(
+				'test_condition_name' => 'テキストの後に旧クラス名の外枠がある場合 => 本文として表示',
+				'html'                => 'intro <div class="wp-block-vk-blocks-dynamic-if-else"><p>authored</p></div>',
+			),
+			array(
+				'test_condition_name' => '先頭のクラス名が else の外枠のクラス名でない場合 => 本文として表示',
+				'html'                => '<div class="note vk-dynamic-if-else-block"><p>authored</p></div>',
+			),
+		);
+		foreach ( $test_cases as $case ) {
+			foreach ( array( 'conditions', 'legacy' ) as $mode ) {
+				foreach ( array( true, false ) as $matches ) {
+					foreach ( array( true, false ) as $has_else ) {
+						$attributes = $this->build_attributes( $matches, $mode );
+						$markup = $this->build_saved_block( $attributes, '<p>main</p>' . $this->build_saved_html_block( $case['html'] ), $has_else ? '<p>fallback</p>' : null );
+						$expected = $matches ? "<p>main</p>\n" . $case['html'] . "\n" : ( $has_else ? $else_output : '' );
+						$name = sprintf( '%s %s 条件%d else ブロック%d', $case['test_condition_name'], $mode, $matches, $has_else );
+						wp_cache_flush();
+						foreach ( array( 1, 2 ) as $pass ) {
+							$output = do_blocks( $markup );
+							$this->assertSame( $expected, $output, $name . ' ' . $pass );
+							$this->assertStringNotContainsString( 'vk-dynamic-if-render-', $output, $name );
+							$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $output, $name );
+						}
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Return other Custom HTML results unchanged. / それ以外の Custom HTML ブロックの出力をそのまま返す。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content_passthrough() {
+		$test_cases = array(
+			array(
+				'test_condition_name' => '段落 => そのまま',
+				'html'                => '<p>text</p>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => '途中に else の外枠 => そのまま',
+				'html'                => '<p>intro</p><div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => '先頭のクラス名が else の外枠のクラス名でない => そのまま',
+				'html'                => '<div class="note vk-dynamic-if-else-block"><p>authored</p></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'コメントの後に else の外枠 => そのまま',
+				'html'                => '<!-- note --><div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠の文字列の途中で終わる => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => '空白のみ => そのまま',
+				'html'                => " \t",
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => '空 => そのまま',
+				'html'                => '',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠で始まる => else ブロックと同じ目印を付ける',
+				'html'                => '<div class="vk-dynamic-if-else-block"><p>fallback</p></div>',
+				'marked'              => true,
+			),
+		);
+		// Record each Custom HTML result just before this plugin's filter. / このプラグインのフィルターの直前の Custom HTML ブロックの出力を記録する。
+		$observed = array();
+		$observe = static function ( $content ) use ( &$observed ) {
+			$observed[] = $content;
+			return $content;
+		};
+		add_filter( 'render_block_core/html', $observe, PHP_INT_MAX - 1 );
+		try {
+			foreach ( $test_cases as $case ) {
+				$observed = array();
+				$output = do_blocks( $this->build_saved_html_block( $case['html'] ) );
+				$this->assertCount( 1, $observed, $case['test_condition_name'] );
+				$expected = $case['marked'] ? vk_dynamic_if_block_mark_else_content( $observed[0] ) : $observed[0];
+				$this->assertSame( $expected, $output, $case['test_condition_name'] );
+				$this->assertSame( $case['marked'] ? vk_dynamic_if_block_mark_else_content( $case['html'] ) : $case['html'], vk_dynamic_if_block_mark_html_else_content( $case['html'] ), $case['test_condition_name'] . '（直接呼び出し）' );
+			}
+			$this->assertSame( array( 'kept' ), vk_dynamic_if_block_mark_html_else_content( array( 'kept' ) ), '文字列以外 => そのまま' );
+		} finally {
+			remove_filter( 'render_block_core/html', $observe, PHP_INT_MAX - 1 );
+		}
 	}
 }
