@@ -4,7 +4,7 @@ Tags: dynamic block, if, Conditional branch, Conditional Display, Custom Field, 
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.7.0
+Stable tag: 1.8.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -35,6 +35,7 @@ However, by nesting Dynamic If Blocks, various conditional branching can be hand
 
 == Changelog ==
 
+= 1.8.0 =
 * [ New Feature ] Add a "Post Field" condition that shows the content only when the excerpt or the featured image is set.
 * [ New Feature ] Add an option to also display the block on the child pages or all subpages of the selected pages.
 * [ Bug Fix ] Show "No restriction" instead of the internal condition name in the label at the top right of the Dynamic If block when a condition is left unset.
