@@ -41,6 +41,7 @@ However, by nesting Dynamic If Blocks, various conditional branching can be hand
 * [ Bug Fix ][ Dynamic If ] Fix the "Number of days from the date of publication" display period hiding the content too early or too late by the site's timezone offset.
 * [ Bug Fix ][ Dynamic If ] Cache language choices to avoid waiting for WordPress.org on every editor load.
 * [ Bug Fix ][ Dynamic If ] Fix the Dynamic If block being shown or hidden based on the result for another page (such as search results, 404 or archive pages) on sites using a persistent object cache such as Redis.
+* [ Bug Fix ][ Dynamic If ] Fix the else content of a nested Dynamic If block being mistaken for the outer block's else, which showed content that did not match the settings.
 
 = 1.7.0 =
 * [ Spec Change ] Change the "Mobile Device Only" condition to a "Device Type" selector with No restriction, Mobile Devices Only, and PC Only options.

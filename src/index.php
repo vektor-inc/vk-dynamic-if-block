@@ -13,14 +13,91 @@
 use VektorInc\VK_Helpers\VkHelpers;
 
 /**
- * Block Render function
+ * Get the request's else boundary marker. / リクエスト共通の else の切れ目を取得する。
  *
- * @param array  $attributes Block attributes.
- * @param string $content    Block content.
- *
- * @return string Rendered content.
+ * @return string HTML comment marker. / HTML コメントの目印。
  */
-function vk_dynamic_if_block_render($attributes, $content)
+function vk_dynamic_if_block_get_else_marker() {
+	static $marker = null;
+	if ( null === $marker ) {
+		$marker = '<!-- vk-dynamic-if-render-' . bin2hex( random_bytes( 16 ) ) . ' -->';
+	}
+	return $marker;
+}
+
+/**
+ * Get the request's else boundary attribute. / リクエスト共通の else の切れ目を表す属性を取得する。
+ *
+ * @return string Temporary HTML attribute. / 一時的な HTML 属性。
+ */
+function vk_dynamic_if_block_get_else_attribute() {
+	return ' data-vk-dynamic-if-else="' . hash( 'sha256', vk_dynamic_if_block_get_else_marker() ) . '"';
+}
+
+/**
+ * Mark an else result with a comment and attribute. / コメントと属性で else の開始位置を付ける。
+ *
+ * @param string $content Rendered HTML. / 描画済み HTML。
+ * @return string HTML with an else boundary. / else の切れ目を含む HTML。
+ */
+function vk_dynamic_if_block_mark_else_content( $content ) {
+	$whitespace_length = strspn( $content, " \t\n\r\f\v" );
+	if ( strlen( $content ) === $whitespace_length ) {
+		return $content;
+	}
+	// Keep the boundary when an ancestor removes HTML comments. / 祖先が HTML コメントを削除しても切れ目を残す。
+	$marked = preg_replace( '/^((?>\s*<!--.*?-->)*+\s*<[a-z][a-z0-9:-]*)(?=[\s\/>])/is', '$1' . vk_dynamic_if_block_get_else_attribute(), $content, 1 );
+	if ( null !== $marked ) {
+		$content = $marked;
+	}
+	return substr( $content, 0, $whitespace_length ) . vk_dynamic_if_block_get_else_marker() . substr( $content, $whitespace_length );
+}
+add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_else_content', PHP_INT_MAX );
+
+/**
+ * Remove request markers from rendered content. / 描画結果からリクエストの目印を取り除く。
+ *
+ * @param string $content Rendered HTML. / 描画済み HTML。
+ * @return string HTML without request markers. / リクエストの目印を含まない HTML。
+ */
+function vk_dynamic_if_block_remove_else_markers( $content ) {
+	return str_replace( array( vk_dynamic_if_block_get_else_marker(), vk_dynamic_if_block_get_else_attribute() ), '', $content );
+}
+
+/**
+ * Select a branch using the first remaining else boundary. / 出力に残った最初の else の切れ目で分岐を選ぶ。
+ *
+ * @param array         $attributes Block attributes. / ブロック属性。
+ * @param string        $content Block content. / ブロックの中身。
+ * @param WP_Block|null $block Rendered instance, if available. / 描画するインスタンス。直接呼び出す場合は省略可。
+ * @return string Rendered HTML. / 描画済み HTML。
+ */
+function vk_dynamic_if_block_render( $attributes, $content, $block = null ) {
+	// Restore boundaries before every condition/cache path uses them. / 各条件・キャッシュ経路で使う前に切れ目を復元する。
+	$content = preg_replace( '/(<[a-z][a-z0-9:-]*)' . preg_quote( vk_dynamic_if_block_get_else_attribute(), '/' ) . '/i', vk_dynamic_if_block_get_else_marker() . '$1', $content );
+	// Keep request markers out of persistent cache keys. / リクエストの目印を永続キャッシュのキーから除く。
+	$cache_content = vk_dynamic_if_block_remove_else_markers( $content );
+	$else_marker   = $block instanceof WP_Block ? vk_dynamic_if_block_get_else_marker() : null;
+	if ( null === $else_marker ) {
+		$content = $cache_content;
+	}
+	$result = vk_dynamic_if_block_render_attributes( $attributes, $content, $cache_content, $else_marker );
+	// Inner Dynamic If instances finish their own boundaries first. / 内側の Dynamic If は自分の切れ目を先に処理し終える。
+	return vk_dynamic_if_block_remove_else_markers( $result );
+}
+
+/**
+ * Block Render function
+ * 属性に応じてブロックの表示を判定する。
+ *
+ * @param array       $attributes Block attributes. / ブロック属性。
+ * @param string      $content Block content. / ブロックの中身。
+ * @param string|null $cache_content HTML without request markers for cache keys. / キャッシュキー用の目印を含まない HTML。
+ * @param string|null $else_marker Owned else marker, empty if absent, null for legacy lookup. / 所属する else の目印。空は else なし、null は旧検索。
+ *
+ * @return string Rendered content. / 描画した内容。
+ */
+function vk_dynamic_if_block_render_attributes($attributes, $content, $cache_content = null, $else_marker = null)
 {
     $attributes_default = array(
         'ifPageType'                => 'none',
@@ -90,7 +167,9 @@ function vk_dynamic_if_block_render($attributes, $content)
     if ($has_old_attributes) {
         return vk_dynamic_if_block_render_old_attributes(
             $attributes,
-            $content
+            $content,
+            $cache_content,
+            $else_marker
         );
     }
 
@@ -98,7 +177,9 @@ function vk_dynamic_if_block_render($attributes, $content)
     if (! empty($attributes['conditions'])) {
         return vk_dynamic_if_block_render_conditions(
             $attributes,
-            $content
+            $content,
+            $cache_content,
+            $else_marker
         );
     }
 
@@ -165,13 +246,16 @@ function vk_dynamic_if_block_render_groups($attributes, $content)
 
 /**
  * Render the dynamic if block with conditions.
+ * 条件配列に従って Dynamic If を描画する。
  *
- * @param array  $attributes Block attributes.
- * @param string $content    Block content.
+ * @param array       $attributes Block attributes. / ブロック属性。
+ * @param string      $content Block content. / ブロックの中身。
+ * @param string|null $cache_content HTML without request markers for cache keys. / キャッシュキー用の目印を含まない HTML。
+ * @param string|null $else_marker Owned else marker, empty if absent, null for legacy lookup. / 所属する else の目印。空は else なし、null は旧検索。
  *
- * @return string Rendered content.
+ * @return string Rendered content. / 描画した内容。
  */
-function vk_dynamic_if_block_render_conditions($attributes, $content)
+function vk_dynamic_if_block_render_conditions($attributes, $content, $cache_content = null, $else_marker = null)
 {
     if (empty($attributes['conditions'])) {
         return $content;
@@ -184,16 +268,16 @@ function vk_dynamic_if_block_render_conditions($attributes, $content)
     $cache_key = '';
     if (! $skip_cache) {
         // 条件評価の結果をキャッシュするためのキーを生成
-        $cache_key = vk_dynamic_if_block_get_cache_key($attributes, $content, 'vk_dynamic_if_block_');
+        $cache_key = vk_dynamic_if_block_get_cache_key($attributes, $cache_content ?? $content, 'vk_dynamic_if_block_');
 
         // キャッシュから結果を取得
         $cached_result = wp_cache_get($cache_key, 'vk_dynamic_if_block');
         if ($cached_result !== false) {
             // キャッシュされた結果を使用
             if ($cached_result === 'true') {
-                return vk_dynamic_if_block_extract_content_without_else($content);
+                return vk_dynamic_if_block_extract_content_without_else($content, $else_marker);
             } elseif ($cached_result === 'false') {
-                return vk_dynamic_if_block_extract_else_content($content);
+                return vk_dynamic_if_block_extract_else_content($content, $else_marker);
             }
         }
     }
@@ -242,13 +326,13 @@ function vk_dynamic_if_block_render_conditions($attributes, $content)
     // elseブロックの処理
     if ($final_result) {
         // 条件に合致する場合：elseブロックを除いたコンテンツを表示
-        $result_content = vk_dynamic_if_block_extract_content_without_else($content);
+        $result_content = vk_dynamic_if_block_extract_content_without_else($content, $else_marker);
 
 
         return $result_content;
     } else {
         // 条件に合致しない場合：elseブロックの内容のみを表示
-        $result_content = vk_dynamic_if_block_extract_else_content($content);
+        $result_content = vk_dynamic_if_block_extract_else_content($content, $else_marker);
 
 
         return $result_content;
@@ -257,13 +341,16 @@ function vk_dynamic_if_block_render_conditions($attributes, $content)
 
 /**
  * Render the dynamic if block with old attributes structure.
+ * 旧属性に従って Dynamic If を描画する。
  *
- * @param array  $attributes Block attributes.
- * @param string $content    Block content.
+ * @param array       $attributes Block attributes. / ブロック属性。
+ * @param string      $content Block content. / ブロックの中身。
+ * @param string|null $cache_content HTML without request markers for cache keys. / キャッシュキー用の目印を含まない HTML。
+ * @param string|null $else_marker Owned else marker, empty if absent, null for legacy lookup. / 所属する else の目印。空は else なし、null は旧検索。
  *
- * @return string Rendered content.
+ * @return string Rendered content. / 描画した内容。
  */
-function vk_dynamic_if_block_render_old_attributes($attributes, $content)
+function vk_dynamic_if_block_render_old_attributes($attributes, $content, $cache_content = null, $else_marker = null)
 {
     // Conditions that depend on per-request state must not be cached across requests.
     // リクエストごとに変わる状態に依存する条件は、リクエストをまたいでキャッシュしてはいけない
@@ -272,16 +359,16 @@ function vk_dynamic_if_block_render_old_attributes($attributes, $content)
     $cache_key = '';
     if (! $skip_cache) {
         // 条件評価の結果をキャッシュするためのキーを生成
-        $cache_key = vk_dynamic_if_block_get_cache_key($attributes, $content, 'vk_dynamic_if_block_old_');
+        $cache_key = vk_dynamic_if_block_get_cache_key($attributes, $cache_content ?? $content, 'vk_dynamic_if_block_old_');
 
         // キャッシュから結果を取得
         $cached_result = wp_cache_get($cache_key, 'vk_dynamic_if_block');
         if ($cached_result !== false) {
             // キャッシュされた結果を使用
             if ($cached_result === 'true') {
-                return vk_dynamic_if_block_extract_content_without_else($content);
+                return vk_dynamic_if_block_extract_content_without_else($content, $else_marker);
             } elseif ($cached_result === 'false') {
-                return vk_dynamic_if_block_extract_else_content($content);
+                return vk_dynamic_if_block_extract_else_content($content, $else_marker);
             }
         }
     }
@@ -416,13 +503,13 @@ function vk_dynamic_if_block_render_old_attributes($attributes, $content)
     // elseブロックの処理
     if ($final_result) {
         // 条件に合致する場合：elseブロックを除いたコンテンツを表示
-        $result_content = vk_dynamic_if_block_extract_content_without_else($content);
+        $result_content = vk_dynamic_if_block_extract_content_without_else($content, $else_marker);
 
 
         return $result_content;
     } else {
         // 条件に合致しない場合：elseブロックの内容のみを表示
-        $result_content = vk_dynamic_if_block_extract_else_content($content);
+        $result_content = vk_dynamic_if_block_extract_else_content($content, $else_marker);
 
         return $result_content;
     }
@@ -1659,11 +1746,18 @@ add_action('enqueue_block_editor_assets', 'vk_dynamic_if_block_set_localize_scri
 /**
  * Extract content without else block.
  *
- * @param string $content Block content.
- * @return string Content without else block.
+ * @param string      $content Block content. / ブロックの中身。
+ * @param string|null $else_marker Owned else marker, or null for legacy lookup. / 所属する else の目印。null は旧検索。
+ * @return string Content without else block. / else を除いた本文。
  */
-function vk_dynamic_if_block_extract_content_without_else($content)
+function vk_dynamic_if_block_extract_content_without_else($content, $else_marker = null)
 {
+    // A supplied marker identifies only the owned else. / 指定された目印で所属する else だけを識別する。
+    if (null !== $else_marker) {
+        $else_pos = '' === $else_marker ? false : strpos($content, $else_marker);
+        return false === $else_pos ? $content : substr($content, 0, $else_pos);
+    }
+
     // elseブロックの開始タグを検索（より柔軟な検索）
     $else_patterns = [
         '<div class="vk-dynamic-if-else-block',
@@ -1697,11 +1791,18 @@ function vk_dynamic_if_block_extract_content_without_else($content)
 /**
  * Extract else block content only.
  *
- * @param string $content Block content.
- * @return string Else block content only.
+ * @param string      $content Block content. / ブロックの中身。
+ * @param string|null $else_marker Owned else marker, or null for legacy lookup. / 所属する else の目印。null は旧検索。
+ * @return string Else block content only. / else の本文。
  */
-function vk_dynamic_if_block_extract_else_content($content)
+function vk_dynamic_if_block_extract_else_content($content, $else_marker = null)
 {
+    // A supplied marker identifies only the owned else. / 指定された目印で所属する else だけを識別する。
+    if (null !== $else_marker) {
+        $else_pos = '' === $else_marker ? false : strpos($content, $else_marker);
+        return false === $else_pos ? '' : substr($content, $else_pos);
+    }
+
     // elseブロックの開始タグを検索（より柔軟な検索）
     $else_patterns = [
         '<div class="vk-dynamic-if-else-block',
