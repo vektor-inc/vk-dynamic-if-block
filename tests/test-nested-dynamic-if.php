@@ -528,6 +528,101 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Preserve a commented else boundary through a filtered group. / コメントで始まる else の切れ目をグループ経由でも保持する。
+	 *
+	 * @dataProvider provide_filtered_tree_positions
+	 * @param bool $matches Outer condition. / 外側の条件。
+	 * @param bool $has_inner Nested Dynamic If presence. / 内側の Dynamic If の有無。
+	 */
+	public function test_vk_dynamic_if_block_render_commented_filtered_tree( $matches, $has_inner ) {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$prepend_comments = static function ( $content, $block ) {
+			return 'vk-blocks/dynamic-if-else' === $block['blockName'] ? "<!-- before > else --> \n<!-- second -->\t" . $content : $content;
+		};
+		$remove_comments = static function ( $content ) {
+			return preg_replace( '/<!--.*?-->/s', '', $content );
+		};
+		add_filter( 'render_block', $prepend_comments, 10, 2 );
+		add_filter( 'render_block_core/group', $remove_comments );
+		try {
+			$attributes = $this->build_attributes( $matches );
+			$inner = $this->build_saved_block( $this->build_attributes( false ), '<p>inner-main</p>', '<p>inner-else</p>' );
+			$group_start = '<!-- wp:group --><div class="wp-block-group">';
+			$group_end = '</div><!-- /wp:group -->';
+			$else = '<!-- wp:vk-blocks/dynamic-if-else --><div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>outer-else</p></div></div><!-- /wp:vk-blocks/dynamic-if-else -->';
+			// Resolve the outer choice before inserting the inner result. / 内側の出力を入れる前に外側の分岐を確定する。
+			$placeholder = $has_inner ? '<p>inner-result</p>' : '';
+			$reference = do_blocks( $group_start . '<p>outer-main</p>' . $placeholder . '<p>outer-after</p>' . $else . $group_end );
+			$expected = str_replace( '<p>inner-result</p>', $remove_comments( do_blocks( $inner ) ), vk_dynamic_if_block_render( $attributes, $reference ) );
+			$markup = $this->build_saved_block( $attributes, $group_start . '<p>outer-main</p>' . ( $has_inner ? $inner : '' ) . '<p>outer-after</p>' . $else . $group_end );
+			wp_cache_flush();
+			$this->assertSame( $expected, do_blocks( $markup ), '先頭コメント追加・祖先コメント除去後の分岐' );
+			$cache_keys = array_keys( $GLOBALS['wp_object_cache']->cache['vk_dynamic_if_block'] );
+			$this->assertSame( $expected, do_blocks( $markup ), 'キャッシュ経由の2回目の分岐' );
+			$this->assertSame( $cache_keys, array_keys( $GLOBALS['wp_object_cache']->cache['vk_dynamic_if_block'] ) );
+			$this->assertStringNotContainsString( 'data-vk-dynamic-if-else', $expected );
+			$this->assertStringNotContainsString( vk_dynamic_if_block_get_else_marker(), $expected );
+		} finally {
+			remove_filter( 'render_block', $prepend_comments, 10 );
+			remove_filter( 'render_block_core/group', $remove_comments );
+		}
+	}
+
+	/**
+	 * Mark the first tag after leading comments. / 先頭コメントの後の最初のタグに目印を付ける。
+	 *
+	 * @dataProvider provide_commented_else_content
+	 * @param string $prefix Leading whitespace/comments. / 先頭の空白・コメント。
+	 * @param string $tag First opening tag name. / 最初の開始タグ名。
+	 * @param string $suffix Remaining markup. / 残りの HTML。
+	 */
+	public function test_vk_dynamic_if_block_mark_else_content_comments( $prefix, $tag, $suffix ) {
+		$content = $prefix . '<' . $tag . $suffix;
+		$whitespace_length = strspn( $prefix, " \t\n\r\f\v" );
+		$expected = substr( $prefix, 0, $whitespace_length ) . vk_dynamic_if_block_get_else_marker() . substr( $prefix, $whitespace_length ) . '<' . $tag . vk_dynamic_if_block_get_else_attribute() . $suffix;
+		for ( $render = 0; $render < 2; ++$render ) {
+			$marked = vk_dynamic_if_block_mark_else_content( $content );
+			$this->assertSame( $expected, $marked );
+			$this->assertSame( $content, vk_dynamic_if_block_remove_else_markers( $marked ) );
+		}
+		// Verify restored boundaries with comments retained or removed, including cache hits. / コメントの有無それぞれで復元位置とキャッシュ経由の分岐を確認する。
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$attributes = $this->build_attributes( true );
+		$block = new WP_Block( parse_blocks( $this->build_saved_block( $attributes, '' ) )[0] );
+		foreach ( array( false, true ) as $remove_comments ) {
+			$marked = vk_dynamic_if_block_mark_else_content( $content );
+			$main_whitespace = substr( $prefix, 0, $whitespace_length );
+			if ( $remove_comments ) {
+				$marked = preg_replace( '/<!--.*?-->/s', '', $marked );
+				$main_whitespace = preg_replace( '/<!--.*?-->/s', '', $prefix );
+			}
+			wp_cache_flush();
+			$this->assertSame( '<p>main</p>' . $main_whitespace, vk_dynamic_if_block_render( $attributes, '<p>main</p>' . $marked, $block ) );
+			$cache_keys = array_keys( $GLOBALS['wp_object_cache']->cache['vk_dynamic_if_block'] );
+			$this->assertSame( '<p>main</p>' . $main_whitespace, vk_dynamic_if_block_render( $attributes, '<p>main</p>' . $marked, $block ) );
+			$this->assertSame( $cache_keys, array_keys( $GLOBALS['wp_object_cache']->cache['vk_dynamic_if_block'] ) );
+		}
+	}
+
+	/**
+	 * Supply comment prefixes and compatible opening tags. / コメントの形と互換性を確認する開始タグを返す。
+	 *
+	 * @return array Test cases. / テストケース。
+	 */
+	public function provide_commented_else_content() {
+		return array(
+			'コメントなし' => array( '', 'div', ' class="else"><p>fallback</p></div>' ),
+			'先頭空白のみ' => array( " \n\t", 'div', '><p>fallback</p></div>' ),
+			'コメント1つ' => array( '<!-- first -->', 'div', '><p>fallback</p></div>' ),
+			'コメント複数' => array( '<!-- first --><!-- second -->', 'div', '><p>fallback</p></div>' ),
+			'コメント間の空白' => array( " \n<!-- first --> \t<!-- second -->\n ", 'div', '><p>fallback</p></div>' ),
+			'コメント内の山括弧と改行' => array( "<!-- first >\nsecond -->", 'div', '><p>fallback</p></div>' ),
+			'大文字タグ' => array( '<!-- first -->', 'DIV', '><p>fallback</p></DIV>' ),
+			'void要素' => array( '<!-- first -->', 'hr', ' />' ),
+		);
+	}
+
+	/**
 	 * Cover retained else wrappers, deeper branches and siblings. / 残る else 外枠・深い分岐・兄弟を確認する。
 	 */
 	public function test_vk_dynamic_if_block_render_nested_branches() {
