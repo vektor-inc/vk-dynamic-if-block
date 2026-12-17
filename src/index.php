@@ -65,7 +65,9 @@ add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_
  * Mark a Custom HTML result that starts with an else wrapper. / else の外枠で始まる Custom HTML ブロックの出力に else の切れ目を付ける。
  *
  * Leading whitespace and HTML comments are skipped before the wrapper.
+ * The wrapper class must be followed by a quote or HTML whitespace.
  * 外枠より前にある先頭の空白と HTML コメントは読み飛ばす。
+ * 外枠のクラス名の直後は、引用符か HTML の空白に限る。
  *
  * @param mixed $content Rendered HTML. / 描画済み HTML。
  * @return mixed HTML with an else boundary, or the received value as is. / else の切れ目を含む HTML。対象外は受け取った値のまま。
@@ -81,10 +83,9 @@ function vk_dynamic_if_block_mark_html_else_content( $content ) {
 		$prefix_length = strlen( $prefix_match[0] );
 	}
 	// Mark only when an else wrapper comes first after them. / その直後が else の外枠のときだけ切れ目を付ける。
-	foreach ( array( '<div class="vk-dynamic-if-else-block', '<div class="wp-block-vk-blocks-dynamic-if-else' ) as $wrapper ) {
-		if ( substr( $content, $prefix_length, strlen( $wrapper ) ) === $wrapper ) {
-			return vk_dynamic_if_block_mark_else_content( $content );
-		}
+	// Exclude other class names that start with the wrapper class. / 外枠のクラス名で始まる別のクラス名は除く。
+	if ( 1 === preg_match( '/\G<div class="(?:vk-dynamic-if-else-block|wp-block-vk-blocks-dynamic-if-else)["\x20\t\n\f\r]/', $content, $wrapper_match, 0, $prefix_length ) ) {
+		return vk_dynamic_if_block_mark_else_content( $content );
 	}
 	return $content;
 }

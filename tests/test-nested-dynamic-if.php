@@ -851,7 +851,7 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	 * @dataProvider provide_html_else_layouts
 	 * @param bool   $matches Condition result. / 条件の成立・不成立。
 	 * @param string $mode Attribute format. / 属性形式。
-	 * @param string $class_name Else wrapper class. / else の外枠クラス。
+	 * @param string $class_name Else wrapper class attribute value. / else の外枠の class 属性の値。
 	 * @param int    $depth Group depth. / グループの深さ。
 	 */
 	public function test_vk_dynamic_if_block_mark_html_else_content( $matches, $mode, $class_name, $depth ) {
@@ -883,12 +883,18 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	 * @return array Test cases. / テストケース。
 	 */
 	public function provide_html_else_layouts() {
+		$class_names = array(
+			'vk-dynamic-if-else-block'           => 'vk-dynamic-if-else-block',
+			'wp-block-vk-blocks-dynamic-if-else' => 'wp-block-vk-blocks-dynamic-if-else',
+			'スペースの後に追加クラス'           => 'vk-dynamic-if-else-block extra',
+			'改行の後に追加クラス'               => "wp-block-vk-blocks-dynamic-if-else\nvk-dynamic-if-else-block",
+		);
 		$cases = array();
 		foreach ( array( 'conditions', 'legacy', 'request' ) as $mode ) {
 			foreach ( array( true, false ) as $matches ) {
-				foreach ( array( 'vk-dynamic-if-else-block', 'wp-block-vk-blocks-dynamic-if-else' ) as $class_name ) {
+				foreach ( $class_names as $class_label => $class_name ) {
 					foreach ( array( 'Dynamic If の直下' => 0, 'グループの中' => 1 ) as $layout => $depth ) {
-						$cases[ $mode . ' ' . $class_name . ' ' . $layout . ' 条件' . (int) $matches ] = array( $matches, $mode, $class_name, $depth );
+						$cases[ $mode . ' ' . $class_label . ' ' . $layout . ' 条件' . (int) $matches ] = array( $matches, $mode, $class_name, $depth );
 					}
 				}
 			}
@@ -950,7 +956,7 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Keep Custom HTML with an else wrapper after other content in the main content. / 途中に else の外枠がある Custom HTML ブロックを本文として扱う。
+	 * Keep Custom HTML that does not start with an else wrapper in the main content. / else の外枠で始まらない Custom HTML ブロックを本文として扱う。
 	 */
 	public function test_vk_dynamic_if_block_mark_html_else_content_middle() {
 		$this->go_to( get_permalink( self::factory()->post->create() ) );
@@ -967,6 +973,14 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 			array(
 				'test_condition_name' => '先頭のクラス名が else の外枠のクラス名でない場合 => 本文として表示',
 				'html'                => '<div class="note vk-dynamic-if-else-block"><p>authored</p></div>',
+			),
+			array(
+				'test_condition_name' => '先頭のクラス名が else の外枠のクラス名に文字が続く別の名前の場合 => 本文として表示',
+				'html'                => '<div class="vk-dynamic-if-else-block-note"><p>authored</p></div>',
+			),
+			array(
+				'test_condition_name' => '先頭のクラス名が旧クラス名に __label が続く名前の場合 => 本文として表示',
+				'html'                => '<div class="wp-block-vk-blocks-dynamic-if-else__label"><p>authored</p></div>',
 			),
 		);
 		foreach ( $test_cases as $case ) {
@@ -1040,6 +1054,61 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 				'html'                => '<div class="vk-dynamic-if-else-block"><p>fallback</p></div>',
 				'marked'              => true,
 			),
+			array(
+				'test_condition_name' => 'else ブロックの保存形式 => else ブロックと同じ目印を付ける',
+				'html'                => '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'ラベル付きの else ブロックの保存形式 => else ブロックと同じ目印を付ける',
+				'html'                => '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__label"><span>Else</span></div><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の後にスペースと追加クラス => else ブロックと同じ目印を付ける',
+				'html'                => '<div class="vk-dynamic-if-else-block extra"><p>fallback</p></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => '旧クラス名の後にタブと追加クラス => else ブロックと同じ目印を付ける',
+				'html'                => "<div class=\"wp-block-vk-blocks-dynamic-if-else\tvk-dynamic-if-else-block\"><p>fallback</p></div>",
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の後に LF と追加クラス => else ブロックと同じ目印を付ける',
+				'html'                => "<div class=\"vk-dynamic-if-else-block\nextra\"><p>fallback</p></div>",
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の後に FF と追加クラス => else ブロックと同じ目印を付ける',
+				'html'                => "<div class=\"vk-dynamic-if-else-block\fextra\"><p>fallback</p></div>",
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => '旧クラス名の後に CR と追加クラス => else ブロックと同じ目印を付ける',
+				'html'                => "<div class=\"wp-block-vk-blocks-dynamic-if-else\rextra\"><p>fallback</p></div>",
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名に文字が続く別のクラス名 => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else-block-note"><p>authored</p></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名に __label が続くクラス名 => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else-block__label"><span>Else</span></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => '旧クラス名に __content が続くクラス名 => そのまま',
+				'html'                => '<div class="wp-block-vk-blocks-dynamic-if-else__content"><p>authored</p></div>',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の直後に垂直タブ（HTML の空白ではない） => そのまま',
+				'html'                => "<div class=\"vk-dynamic-if-else-block\vextra\"><p>authored</p></div>",
+				'marked'              => false,
+			),
 		);
 		// Record each Custom HTML result just before this plugin's filter. / このプラグインのフィルターの直前の Custom HTML ブロックの出力を記録する。
 		$observed = array();
@@ -1058,6 +1127,8 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 				$this->assertSame( $case['marked'] ? vk_dynamic_if_block_mark_else_content( $case['html'] ) : $case['html'], vk_dynamic_if_block_mark_html_else_content( $case['html'] ), $case['test_condition_name'] . '（直接呼び出し）' );
 			}
 			$this->assertSame( array( 'kept' ), vk_dynamic_if_block_mark_html_else_content( array( 'kept' ) ), '文字列以外 => そのまま' );
+			// A saved Custom HTML block puts a line break after the content, so call it directly. / 保存した Custom HTML ブロックでは中身の後に改行が入るため、直接呼び出して確かめる。
+			$this->assertSame( '<div class="vk-dynamic-if-else-block', vk_dynamic_if_block_mark_html_else_content( '<div class="vk-dynamic-if-else-block' ), 'else の外枠のクラス名の直後で終わる => そのまま' );
 		} finally {
 			remove_filter( 'render_block_core/html', $observe, PHP_INT_MAX - 1 );
 		}
