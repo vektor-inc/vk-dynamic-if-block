@@ -65,11 +65,11 @@ add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_
  * Mark a Custom HTML result that starts with an else wrapper. / else の外枠で始まる Custom HTML ブロックの出力に else の切れ目を付ける。
  *
  * Leading whitespace and HTML comments are skipped before the wrapper.
- * The wrapper class must be followed by a quote or HTML whitespace.
- * The class attribute must be closed by a quote and the start tag by ">", with no "<" or ">" before them.
  * 外枠より前にある先頭の空白と HTML コメントは読み飛ばす。
- * 外枠のクラス名の直後は、引用符か HTML の空白に限る。
- * class 属性の引用符と開始タグの「>」が閉じているものに限る（それより前に「<」「>」があるものは除く）。
+ * Accepts: <div class=" with a wrapper class followed by a quote or HTML whitespace, no angle brackets in class, whitespace-separated boolean/quoted/unquoted attributes, and a closing > or />; quoted attribute values may contain < and >.
+ * 受理する: <div class=" と外枠クラスで始まり、クラス名の直後が引用符か HTML の空白、class 内に山括弧なし、空白区切りの値なし・引用符付き・引用符なし属性、終端が > か /> の形。引用符付きの後続属性値には < と > を含んでよい。
+ * Rejects: other tag case, attribute order or class quoting, non-wrapper first class tokens, unclosed tags/quotes, missing attribute separators, and invalid attribute names or unquoted values.
+ * 受理しない: タグ名の大文字、属性順・class の引用符が異なる形、先頭クラスが外枠クラスと異なる形、閉じていないタグ・引用符、属性間の区切りなし、文法に合わない属性名・引用符なし属性値。
  *
  * @param mixed $content Rendered HTML. / 描画済み HTML。
  * @return mixed HTML with an else boundary, or the received value as is. / else の切れ目を含む HTML。対象外は受け取った値のまま。
@@ -84,9 +84,18 @@ function vk_dynamic_if_block_mark_html_else_content( $content ) {
 	if ( 1 === preg_match( '/^(?>\s*<!--.*?-->)*+\s*/s', $content, $prefix_match ) ) {
 		$prefix_length = strlen( $prefix_match[0] );
 	}
-	// Mark only when an else wrapper comes first after them. / その直後が else の外枠のときだけ切れ目を付ける。
-	// Exclude other class names that start with the wrapper class, and unclosed start tags. / 外枠のクラス名で始まる別のクラス名と、閉じていない開始タグは除く。
-	if ( 1 === preg_match( '/\G<div class="(?:vk-dynamic-if-else-block|wp-block-vk-blocks-dynamic-if-else)(?:"|[\x20\t\n\f\r][^"<>]*")[^<>]*>/', $content, $wrapper_match, 0, $prefix_length ) ) {
+	// Match complete attributes and the tag terminator without backtracking. / 属性とタグ終端を、後戻りせずに照合する。
+	$wrapper_pattern = <<<'REGEX'
+~\G(?=[^>]*+>)<div[ ]class="(?:vk-dynamic-if-else-block|wp-block-vk-blocks-dynamic-if-else)
+(?:[\x20\t\n\f\r][^"<>]*+)?+"
+(?:
+	[\x20\t\n\f\r]++[^\s"'<>/=]++
+	(?:[\x20\t\n\f\r]*+=[\x20\t\n\f\r]*+(?:"[^"]*+"|'[^']*+'|[^\s"'=<>`]++))?+
+)*+
+[\x20\t\n\f\r]*+/?+>
+~x
+REGEX;
+	if ( 1 === preg_match( $wrapper_pattern, $content, $wrapper_match, 0, $prefix_length ) ) {
 		return vk_dynamic_if_block_mark_else_content( $content );
 	}
 	return $content;

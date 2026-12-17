@@ -1005,9 +1005,11 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Return other Custom HTML results unchanged. / それ以外の Custom HTML ブロックの出力をそのまま返す。
+	 * Provide Custom HTML start-tag forms. / Custom HTML の開始タグの形を返す。
+	 *
+	 * @return array Start-tag cases. / 開始タグのケース。
 	 */
-	public function test_vk_dynamic_if_block_mark_html_else_content_passthrough() {
+	public static function provide_html_else_start_tags() {
 		$test_cases = array(
 			array(
 				'test_condition_name' => '段落 => そのまま',
@@ -1135,6 +1137,127 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 				'marked'              => false,
 			),
 		);
+		// Start-tag forms for both wrapper classes. / 両方の外枠クラスで開始タグの形を列挙する。
+		$wrapper_cases = array(
+			'属性なし' => array( '">', true ),
+			'空白の後にタグ終端' => array( '" >', true ),
+			'自己終了' => array( '"/>', true ),
+			'空白付き自己終了' => array( '" />', true ),
+			'値なし属性' => array( '" hidden>', true ),
+			'値なし属性3個' => array( '" hidden inert itemscope>', true ),
+			'二重引用符' => array( '" title="a">', true ),
+			'単一引用符' => array( '" title=\'a\'>', true ),
+			'引用符なし' => array( '" title=a>', true ),
+			'空の二重引用符' => array( '" title="">', true ),
+			'空の単一引用符' => array( '" title=\'\'>', true ),
+			'等号の前後に空白' => array( "\" title \t=\n \"a\">", true ),
+			'混在する属性3個' => array( '" title="a" id=\'b\' data-x=c>', true ),
+			'タブ区切り' => array( "\"\ttitle=\"a\"\tid='b'>", true ),
+			'LF区切り' => array( "\"\ntitle=\"a\"\nid=b>", true ),
+			'FF区切り' => array( "\"\ftitle=\"a\">", true ),
+			'CR区切り' => array( "\"\rtitle=\"a\">", true ),
+			'二重引用符と自己終了' => array( '" title="a"/>', true ),
+			'単一引用符と自己終了' => array( '" title=\'a\' />', true ),
+			'引用符なしと自己終了' => array( '" title=a/>', true ),
+			'値なし属性と自己終了' => array( '" hidden/>', true ),
+			'引用符なしのスラッシュ' => array( '" title=a/b>', true ),
+			'二重引用符の中に単一引用符' => array( '" title="a\'b">', true ),
+			'単一引用符の中に二重引用符' => array( '" title=\'a"b\'>', true ),
+			'二重引用符が閉じていない' => array( '" title="a>', false ),
+			'単一引用符が閉じていない' => array( '" title=\'a>', false ),
+			'二重引用符が末尾で閉じていない' => array( '" title="a', false ),
+			'単一引用符が末尾で閉じていない' => array( '" title=\'a', false ),
+			'引用符なしの値の後にタグ終端がない' => array( '" title=a', false ),
+			'等号の後に値がない' => array( '" title=>', false ),
+			'等号で文字列が終わる' => array( '" title=', false ),
+			'classの後に区切りがない' => array( '"title="a">', false ),
+			'二重引用符属性の後に区切りがない' => array( '" title="a"id=b>', false ),
+			'単一引用符属性の後に区切りがない' => array( '" title=\'a\'id=b>', false ),
+			'引用符なしの値に等号' => array( '" title=a=id=b>', false ),
+			'引用符なしの値に二重引用符' => array( '" title=a"b>', false ),
+			'引用符なしの値に単一引用符' => array( '" title=a\'b>', false ),
+			'引用符なしの値にバッククォート' => array( '" title=a`b>', false ),
+			'属性名に引用符' => array( '" ti"tle=a>', false ),
+			'属性名の先頭に等号' => array( '" =a>', false ),
+			'属性の前にスラッシュ' => array( '" / hidden>', false ),
+			'スラッシュの後に空白' => array( '" / >', false ),
+			'閉じ引用符の後にタグ終端がない' => array( '" title="a"', false ),
+			'値なし属性の後にタグ終端がない' => array( '" hidden', false ),
+			'属性名の途中に次のタグ' => array( '" tit<p>x</p>', false ),
+			'引用符なしの値に次のタグ' => array( '" title=a<p>x</p>', false ),
+			'閉じ引用符の後に次のタグ' => array( '" title="a"<p>x</p>', false ),
+			'classの後に次のタグ' => array( '" <p>x</p>', false ),
+			'クラス名の直後で文字列が終わる' => array( '', false ),
+			'クラス名の直後がLFで文字列が終わる' => array( "\n", false ),
+			'クラス名の後の空白でclassが閉じる' => array( ' ">', true ),
+			'クラス名の後のLFでclassが閉じる' => array( "\n\">", true ),
+			'追加クラスに小なり記号' => array( ' other<x">', false ),
+			'追加クラスに大なり記号' => array( ' other>x">', false ),
+			'追加クラスの後の引用符がない' => array( "\nother", false ),
+			'クラス名の直後が文字' => array( '-other">', false ),
+			'クラス名の直後が垂直タブ' => array( "\vother\">", false ),
+			'属性区切りが垂直タブ' => array( "\"\vhidden>", false ),
+			'二重引用符の中に大なり記号' => array( '" title="a>b">', true ),
+			'二重引用符が閉じず値に大なり記号' => array( '" title="a>b>', false ),
+			'二重引用符の中に小なり記号' => array( '" title="a<b">', true ),
+			'二重引用符が閉じず値に小なり記号' => array( '" title="a<b>', false ),
+			'二重引用符の中に等号' => array( '" title="a=b">', true ),
+			'二重引用符が閉じず値に等号' => array( '" title="a=b>', false ),
+			'二重引用符の中に小なり大なり等号' => array( '" title="a<>b=c">', true ),
+			'二重引用符が閉じず値に小なり大なり等号' => array( '" title="a<>b=c>', false ),
+			'単一引用符の中に大なり記号' => array( '" title=\'a>b\'>', true ),
+			'単一引用符が閉じず値に大なり記号' => array( '" title=\'a>b>', false ),
+			'単一引用符の中に小なり記号' => array( '" title=\'a<b\'>', true ),
+			'単一引用符が閉じず値に小なり記号' => array( '" title=\'a<b>', false ),
+			'単一引用符の中に等号' => array( '" title=\'a=b\'>', true ),
+			'単一引用符が閉じず値に等号' => array( '" title=\'a=b>', false ),
+			'単一引用符の中に小なり大なり等号' => array( '" title=\'a<>b=c\'>', true ),
+			'単一引用符が閉じず値に小なり大なり等号' => array( '" title=\'a<>b=c>', false ),
+			'属性1個・二重引用符・タグ終端あり' => array( '" data-0="v">', true ),
+			'属性1個・二重引用符・タグ終端なし' => array( '" data-0="v"', false ),
+			'属性1個・二重引用符・最後の引用符なし' => array( '" data-0="v>', false ),
+			'属性1個・単一引用符・タグ終端あり' => array( '" data-0=\'v\'>', true ),
+			'属性1個・単一引用符・タグ終端なし' => array( '" data-0=\'v\'', false ),
+			'属性1個・単一引用符・最後の引用符なし' => array( '" data-0=\'v>', false ),
+			'属性1個・引用符なし・タグ終端あり' => array( '" data-0=v>', true ),
+			'属性1個・引用符なし・タグ終端なし' => array( '" data-0=v', false ),
+			'属性2個・二重引用符・タグ終端あり' => array( '" data-0="v" data-1="v">', true ),
+			'属性2個・二重引用符・タグ終端なし' => array( '" data-0="v" data-1="v"', false ),
+			'属性2個・二重引用符・最後の引用符なし' => array( '" data-0="v" data-1="v>', false ),
+			'属性2個・単一引用符・タグ終端あり' => array( '" data-0=\'v\' data-1=\'v\'>', true ),
+			'属性2個・単一引用符・タグ終端なし' => array( '" data-0=\'v\' data-1=\'v\'', false ),
+			'属性2個・単一引用符・最後の引用符なし' => array( '" data-0=\'v\' data-1=\'v>', false ),
+			'属性2個・引用符なし・タグ終端あり' => array( '" data-0=v data-1=v>', true ),
+			'属性2個・引用符なし・タグ終端なし' => array( '" data-0=v data-1=v', false ),
+			'属性3個・二重引用符・タグ終端あり' => array( '" data-0="v" data-1="v" data-2="v">', true ),
+			'属性3個・二重引用符・タグ終端なし' => array( '" data-0="v" data-1="v" data-2="v"', false ),
+			'属性3個・二重引用符・最後の引用符なし' => array( '" data-0="v" data-1="v" data-2="v>', false ),
+			'属性3個・単一引用符・タグ終端あり' => array( '" data-0=\'v\' data-1=\'v\' data-2=\'v\'>', true ),
+			'属性3個・単一引用符・タグ終端なし' => array( '" data-0=\'v\' data-1=\'v\' data-2=\'v\'', false ),
+			'属性3個・単一引用符・最後の引用符なし' => array( '" data-0=\'v\' data-1=\'v\' data-2=\'v>', false ),
+			'属性3個・引用符なし・タグ終端あり' => array( '" data-0=v data-1=v data-2=v>', true ),
+			'属性3個・引用符なし・タグ終端なし' => array( '" data-0=v data-1=v data-2=v', false ),
+		);
+		foreach ( array( 'vk-dynamic-if-else-block', 'wp-block-vk-blocks-dynamic-if-else' ) as $class_name ) {
+			foreach ( $wrapper_cases as $name => $case ) {
+				$test_cases[] = array( $class_name . ' / ' . $name, '<div class="' . $class_name . $case[0], $case[1] );
+			}
+			$test_cases[] = array( 'classが先頭の属性ではない / ' . $class_name, '<div id="a" class="' . $class_name . '">', false );
+			$test_cases[] = array( '大文字のDIV / ' . $class_name, '<DIV class="' . $class_name . '">', false );
+			$test_cases[] = array( 'classが単一引用符 / ' . $class_name, "<div class='" . $class_name . "'>", false );
+		}
+		return $test_cases;
+	}
+
+	/**
+	 * Check Custom HTML start tags. / Custom HTML の開始タグを確認する。
+	 *
+	 * @dataProvider provide_html_else_start_tags
+	 * @param string $test_condition_name Case label. / ケース名。
+	 * @param string $html Custom HTML. / Custom HTML。
+	 * @param bool   $marked Whether to mark the wrapper. / 外枠に目印を付けるか。
+	 */
+	public function test_vk_dynamic_if_block_mark_html_else_content_passthrough( $test_condition_name, $html, $marked ) {
 		// Record each Custom HTML result just before this plugin's filter. / このプラグインのフィルターの直前の Custom HTML ブロックの出力を記録する。
 		$observed = array();
 		$observe = static function ( $content ) use ( &$observed ) {
@@ -1143,17 +1266,15 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 		};
 		add_filter( 'render_block_core/html', $observe, PHP_INT_MAX - 1 );
 		try {
-			foreach ( $test_cases as $case ) {
-				$observed = array();
-				$output = do_blocks( $this->build_saved_html_block( $case['html'] ) );
-				$this->assertCount( 1, $observed, $case['test_condition_name'] );
-				$expected = $case['marked'] ? vk_dynamic_if_block_mark_else_content( $observed[0] ) : $observed[0];
-				$this->assertSame( $expected, $output, $case['test_condition_name'] );
-				// Call it directly with and without a line break after the content. / 中身の後の改行の有無それぞれで、直接呼び出して確かめる。
-				foreach ( array( '' => '（直接呼び出し）', "\n" => '（改行付きで直接呼び出し）' ) as $suffix => $label ) {
-					$html = $case['html'] . $suffix;
-					$this->assertSame( $case['marked'] ? vk_dynamic_if_block_mark_else_content( $html ) : $html, vk_dynamic_if_block_mark_html_else_content( $html ), $case['test_condition_name'] . $label );
-				}
+			$observed = array();
+			$output = do_blocks( $this->build_saved_html_block( $html ) );
+			$this->assertCount( 1, $observed, $test_condition_name );
+			$expected = $marked ? vk_dynamic_if_block_mark_else_content( $observed[0] ) : $observed[0];
+			$this->assertSame( $expected, $output, $test_condition_name );
+			// Call it directly with and without a line break after the content. / 中身の後の改行の有無それぞれで、直接呼び出して確かめる。
+			foreach ( array( '' => '（直接呼び出し）', "\n" => '（改行付きで直接呼び出し）' ) as $suffix => $label ) {
+				$direct_html = $html . $suffix;
+				$this->assertSame( $marked ? vk_dynamic_if_block_mark_else_content( $direct_html ) : $direct_html, vk_dynamic_if_block_mark_html_else_content( $direct_html ), $test_condition_name . $label );
 			}
 			$this->assertSame( array( 'kept' ), vk_dynamic_if_block_mark_html_else_content( array( 'kept' ) ), '文字列以外 => そのまま' );
 		} finally {
