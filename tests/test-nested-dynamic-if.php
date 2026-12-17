@@ -1082,9 +1082,9 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 				'expected_unmatched'  => "<!-- first -->\n<!-- second --> <div class=\"wp-block-vk-blocks-dynamic-if-else\"><p>fallback</p></div>\n",
 			),
 			array(
-				'test_condition_name' => '閉じていないコメントで始まる場合 => 本文として表示',
-				'html'                => '<!-- note <div class="vk-dynamic-if-else-block"><p>authored</p></div>',
-				'expected_matched'    => "<p>main</p>\n<!-- note <div class=\"vk-dynamic-if-else-block\"><p>authored</p></div>\n",
+				'test_condition_name' => 'コメントとテキストの後に else の外枠がある場合 => 本文として表示',
+				'html'                => '<!-- note -->intro <div class="vk-dynamic-if-else-block"><p>authored</p></div>',
+				'expected_matched'    => "<p>main</p>\n<!-- note -->intro <div class=\"vk-dynamic-if-else-block\"><p>authored</p></div>\n",
 				'expected_unmatched'  => '',
 			),
 		);
