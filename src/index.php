@@ -26,7 +26,16 @@ function vk_dynamic_if_block_get_else_marker() {
 }
 
 /**
- * Mark the start of an else result after leading whitespace. / 先頭の空白の直後に else の開始位置を付ける。
+ * Get the request's else boundary attribute. / リクエスト共通の else の切れ目を表す属性を取得する。
+ *
+ * @return string Temporary HTML attribute. / 一時的な HTML 属性。
+ */
+function vk_dynamic_if_block_get_else_attribute() {
+	return ' data-vk-dynamic-if-else="' . hash( 'sha256', vk_dynamic_if_block_get_else_marker() ) . '"';
+}
+
+/**
+ * Mark an else result with a comment and attribute. / コメントと属性で else の開始位置を付ける。
  *
  * @param string $content Rendered HTML. / 描画済み HTML。
  * @return string HTML with an else boundary. / else の切れ目を含む HTML。
@@ -36,6 +45,8 @@ function vk_dynamic_if_block_mark_else_content( $content ) {
 	if ( strlen( $content ) === $whitespace_length ) {
 		return $content;
 	}
+	// Keep the boundary when an ancestor removes HTML comments. / 祖先が HTML コメントを削除しても切れ目を残す。
+	$content = preg_replace( '/^(\s*<[a-z][a-z0-9:-]*)(?=[\s\/>])/i', '$1' . vk_dynamic_if_block_get_else_attribute(), $content, 1 );
 	return substr( $content, 0, $whitespace_length ) . vk_dynamic_if_block_get_else_marker() . substr( $content, $whitespace_length );
 }
 add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_else_content', PHP_INT_MAX );
@@ -47,7 +58,7 @@ add_filter( 'render_block_vk-blocks/dynamic-if-else', 'vk_dynamic_if_block_mark_
  * @return string HTML without request markers. / リクエストの目印を含まない HTML。
  */
 function vk_dynamic_if_block_remove_else_markers( $content ) {
-	return str_replace( vk_dynamic_if_block_get_else_marker(), '', $content );
+	return str_replace( array( vk_dynamic_if_block_get_else_marker(), vk_dynamic_if_block_get_else_attribute() ), '', $content );
 }
 
 /**
@@ -59,6 +70,8 @@ function vk_dynamic_if_block_remove_else_markers( $content ) {
  * @return string Rendered HTML. / 描画済み HTML。
  */
 function vk_dynamic_if_block_render( $attributes, $content, $block = null ) {
+	// Restore boundaries before every condition/cache path uses them. / 各条件・キャッシュ経路で使う前に切れ目を復元する。
+	$content = preg_replace( '/(<[a-z][a-z0-9:-]*)' . preg_quote( vk_dynamic_if_block_get_else_attribute(), '/' ) . '/i', vk_dynamic_if_block_get_else_marker() . '$1', $content );
 	// Keep request markers out of persistent cache keys. / リクエストの目印を永続キャッシュのキーから除く。
 	$cache_content = vk_dynamic_if_block_remove_else_markers( $content );
 	$else_marker   = $block instanceof WP_Block ? vk_dynamic_if_block_get_else_marker() : null;

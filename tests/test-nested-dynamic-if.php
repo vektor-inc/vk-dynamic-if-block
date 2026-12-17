@@ -476,8 +476,12 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 
 	/**
 	 * Render nested choices through a filtered group. / フィルタ付きグループを経由した入れ子の表示判定を確認する。
+	 *
+	 * @dataProvider provide_filtered_tree_positions
+	 * @param bool $matches   Outer condition. / 外側の条件。
+	 * @param bool $has_inner Nested Dynamic If presence. / 内側の Dynamic If の有無。
 	 */
-	public function test_vk_dynamic_if_block_render_filtered_tree() {
+	public function test_vk_dynamic_if_block_render_filtered_tree( $matches, $has_inner ) {
 		$this->go_to( get_permalink( self::factory()->post->create() ) );
 		$inner = $this->build_saved_block( $this->build_attributes( false ), '<p>inner-main</p>', '<p>inner-else</p>' );
 		$group = '<!-- wp:group --><div class="wp-block-group">' . $inner . '</div><!-- /wp:group -->';
@@ -489,9 +493,38 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 			$expected = do_blocks( $group );
 			$this->assertStringContainsString( '<p>inner-else</p>', $expected );
 			$this->assertSame( $expected, do_blocks( $this->build_saved_block( $this->build_attributes( true ), $group, '<p>outer-else</p>' ) ) );
+
+			$attributes = $this->build_attributes( $matches );
+			$group_start = '<!-- wp:group --><div class="wp-block-group">';
+			$group_end = '</div><!-- /wp:group -->';
+			$else = '<!-- wp:vk-blocks/dynamic-if-else --><div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>outer-else</p></div></div><!-- /wp:vk-blocks/dynamic-if-else -->';
+			// Resolve the outer boundary before inserting the inner else output. / 内側の else の出力を入れる前に外側の切れ目を決める。
+			$placeholder = $has_inner ? '<p>inner-result</p>' : '';
+			$reference = do_blocks( $group_start . '<p>outer-main</p>' . $placeholder . '<p>outer-after</p>' . $else . $group_end );
+			$expected = str_replace( '<p>inner-result</p>', do_blocks( $inner ), vk_dynamic_if_block_render( $attributes, $reference ) );
+			$markup = $this->build_saved_block( $attributes, $group_start . '<p>outer-main</p>' . ( $has_inner ? $inner : '' ) . '<p>outer-after</p>' . $else . $group_end );
+			wp_cache_flush();
+			$this->assertSame( $expected, do_blocks( $markup ), 'コメント除去後のグループ内の外側 else の位置' );
+			$cache_keys = array_keys( $GLOBALS['wp_object_cache']->cache['vk_dynamic_if_block'] );
+			$this->assertSame( $expected, do_blocks( $markup ), 'コメント除去後の2回目の表示判定' );
+			$this->assertSame( $cache_keys, array_keys( $GLOBALS['wp_object_cache']->cache['vk_dynamic_if_block'] ), '2回目も同じキャッシュキーを使用' );
 		} finally {
 			remove_filter( 'render_block_core/group', $remove_comments );
 		}
+	}
+
+	/**
+	 * Supply filtered group layouts and outer conditions. / コメントを除去するグループの配置と外側の条件を返す。
+	 *
+	 * @return array Test cases. / テストケース。
+	 */
+	public function provide_filtered_tree_positions() {
+		return array(
+			'内側なし・外側成立'       => array( true, false ),
+			'内側なし・外側不成立'     => array( false, false ),
+			'内側elseあり・外側成立'   => array( true, true ),
+			'内側elseあり・外側不成立' => array( false, true ),
+		);
 	}
 
 	/**
@@ -629,6 +662,9 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 				remove_filter( 'render_block_vk-blocks/dynamic-if-else', $filter, 10 );
 			}
 		}
+		$clean_attribute = '<div data-vk-dynamic-if-else="authored"><p>fallback</p></div>';
+		$this->assertSame( $clean_attribute, vk_dynamic_if_block_remove_else_markers( vk_dynamic_if_block_mark_else_content( $clean_attribute ) ), '一時属性だけを除き投稿中の属性は保持' );
+		$this->assertSame( $clean_attribute, vk_dynamic_if_block_remove_else_markers( preg_replace( '/<!--.*?-->/s', '', vk_dynamic_if_block_mark_else_content( $clean_attribute ) ) ), 'コメント除去後も一時属性を除去' );
 		$marker = vk_dynamic_if_block_get_else_marker();
 		$html = '<p>main</p>' . $marker . '<div class="vk-dynamic-if-else-block">first' . $marker . 'second</div>';
 		$clean = str_replace( $marker, '', $html );
