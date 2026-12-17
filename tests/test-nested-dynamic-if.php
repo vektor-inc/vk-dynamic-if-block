@@ -1109,6 +1109,31 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 				'html'                => "<div class=\"vk-dynamic-if-else-block\vextra\"><p>authored</p></div>",
 				'marked'              => false,
 			),
+			array(
+				'test_condition_name' => 'else の外枠の class 属性の後に別の属性 => else ブロックと同じ目印を付ける',
+				'html'                => '<div class="vk-dynamic-if-else-block" id="fallback"><p>fallback</p></div>',
+				'marked'              => true,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の直後で終わる => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else-block',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠のクラス名の後に追加クラスが続き、閉じ引用符が無い => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else-block other',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠の class 属性は閉じているが、開始タグの > が無い => そのまま',
+				'html'                => '<div class="vk-dynamic-if-else-block"',
+				'marked'              => false,
+			),
+			array(
+				'test_condition_name' => 'else の外枠の開始タグの > が無いまま、次のタグが続く => そのまま',
+				'html'                => "<div class=\"vk-dynamic-if-else-block\"\n<p>authored</p>",
+				'marked'              => false,
+			),
 		);
 		// Record each Custom HTML result just before this plugin's filter. / このプラグインのフィルターの直前の Custom HTML ブロックの出力を記録する。
 		$observed = array();
@@ -1124,11 +1149,13 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 				$this->assertCount( 1, $observed, $case['test_condition_name'] );
 				$expected = $case['marked'] ? vk_dynamic_if_block_mark_else_content( $observed[0] ) : $observed[0];
 				$this->assertSame( $expected, $output, $case['test_condition_name'] );
-				$this->assertSame( $case['marked'] ? vk_dynamic_if_block_mark_else_content( $case['html'] ) : $case['html'], vk_dynamic_if_block_mark_html_else_content( $case['html'] ), $case['test_condition_name'] . '（直接呼び出し）' );
+				// Call it directly with and without a line break after the content. / 中身の後の改行の有無それぞれで、直接呼び出して確かめる。
+				foreach ( array( '' => '（直接呼び出し）', "\n" => '（改行付きで直接呼び出し）' ) as $suffix => $label ) {
+					$html = $case['html'] . $suffix;
+					$this->assertSame( $case['marked'] ? vk_dynamic_if_block_mark_else_content( $html ) : $html, vk_dynamic_if_block_mark_html_else_content( $html ), $case['test_condition_name'] . $label );
+				}
 			}
 			$this->assertSame( array( 'kept' ), vk_dynamic_if_block_mark_html_else_content( array( 'kept' ) ), '文字列以外 => そのまま' );
-			// A saved Custom HTML block puts a line break after the content, so call it directly. / 保存した Custom HTML ブロックでは中身の後に改行が入るため、直接呼び出して確かめる。
-			$this->assertSame( '<div class="vk-dynamic-if-else-block', vk_dynamic_if_block_mark_html_else_content( '<div class="vk-dynamic-if-else-block' ), 'else の外枠のクラス名の直後で終わる => そのまま' );
 		} finally {
 			remove_filter( 'render_block_core/html', $observe, PHP_INT_MAX - 1 );
 		}
