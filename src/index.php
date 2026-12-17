@@ -15,12 +15,19 @@ use VektorInc\VK_Helpers\VkHelpers;
 /**
  * Get the request's else boundary marker. / リクエスト共通の else の切れ目を取得する。
  *
+ * Returns the same marker within a request and a new one when the request start time changes.
+ * 同じリクエストの間は同じ目印を返し、リクエストの開始時刻が変わったら新しい目印を返す。
+ *
  * @return string HTML comment marker. / HTML コメントの目印。
  */
 function vk_dynamic_if_block_get_else_marker() {
-	static $marker = null;
-	if ( null === $marker ) {
-		$marker = '<!-- vk-dynamic-if-render-' . bin2hex( random_bytes( 16 ) ) . ' -->';
+	static $marker              = null;
+	static $marker_request_time = null;
+	// Identify the request by its start time. / リクエストを開始時刻で識別する。
+	$request_time = isset( $_SERVER['REQUEST_TIME_FLOAT'] ) ? $_SERVER['REQUEST_TIME_FLOAT'] : '';
+	if ( null === $marker || $request_time !== $marker_request_time ) {
+		$marker              = '<!-- vk-dynamic-if-render-' . bin2hex( random_bytes( 16 ) ) . ' -->';
+		$marker_request_time = $request_time;
 	}
 	return $marker;
 }

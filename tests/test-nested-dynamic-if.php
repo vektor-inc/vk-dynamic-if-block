@@ -62,6 +62,19 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Set or remove the request start time. / リクエストの開始時刻を設定・削除する。
+	 *
+	 * @param float|null $request_time Start time, or null to remove it. / 開始時刻。null は削除。
+	 */
+	private function set_request_time( $request_time ) {
+		if ( null === $request_time ) {
+			unset( $_SERVER['REQUEST_TIME_FLOAT'] );
+		} else {
+			$_SERVER['REQUEST_TIME_FLOAT'] = $request_time;
+		}
+	}
+
+	/**
 	 * Render all two-level condition/else combinations twice. / 2段の条件・else の全組み合わせを2回描画する。
 	 *
 	 * @dataProvider provide_nested_combinations
@@ -1042,6 +1055,78 @@ class VkDynamicIfBlockNestedRenderTest extends WP_UnitTestCase {
 			$this->assertSame( array( 'kept' ), vk_dynamic_if_block_mark_html_else_content( array( 'kept' ) ), '文字列以外 => そのまま' );
 		} finally {
 			remove_filter( 'render_block_core/html', $observe, PHP_INT_MAX - 1 );
+		}
+	}
+
+	/**
+	 * Return the same marker within a request and a new one per request start time. / 同じリクエストでは同じ目印、開始時刻が変わると新しい目印を返す。
+	 */
+	public function test_vk_dynamic_if_block_get_else_marker() {
+		$original_time = $_SERVER['REQUEST_TIME_FLOAT'] ?? null;
+		$test_cases = array(
+			array(
+				'test_condition_name' => '1つ目の開始時刻 => 新しい目印',
+				'request_time'        => 1700000000.25,
+			),
+			array(
+				'test_condition_name' => '2つ目の開始時刻 => 新しい目印',
+				'request_time'        => 1700000001.5,
+			),
+			array(
+				'test_condition_name' => '開始時刻なし => 新しい目印',
+				'request_time'        => null,
+			),
+		);
+		$markers = array();
+		$attributes = array();
+		try {
+			foreach ( $test_cases as $case ) {
+				$this->set_request_time( $case['request_time'] );
+				$marker = vk_dynamic_if_block_get_else_marker();
+				$attribute = vk_dynamic_if_block_get_else_attribute();
+				$this->assertSame( $marker, vk_dynamic_if_block_get_else_marker(), $case['test_condition_name'] . '（同じリクエストの2回目）' );
+				$this->assertSame( $attribute, vk_dynamic_if_block_get_else_attribute(), $case['test_condition_name'] . '（同じリクエストの2回目の属性）' );
+				$this->assertMatchesRegularExpression( '/^<!-- vk-dynamic-if-render-[0-9a-f]{32} -->$/', $marker, $case['test_condition_name'] . '（目印の形式）' );
+				$this->assertSame( ' data-vk-dynamic-if-else="' . hash( 'sha256', $marker ) . '"', $attribute, $case['test_condition_name'] . '（属性の値）' );
+				$this->assertNotContains( $marker, $markers, $case['test_condition_name'] . '（前の目印と異なる）' );
+				$this->assertNotContains( $attribute, $attributes, $case['test_condition_name'] . '（前の属性と異なる）' );
+				$markers[] = $marker;
+				$attributes[] = $attribute;
+			}
+		} finally {
+			$this->set_request_time( $original_time );
+		}
+	}
+
+	/**
+	 * Keep an earlier marker and attribute as part of the main content. / 以前の目印と属性は本文の一部のまま扱う。
+	 */
+	public function test_vk_dynamic_if_block_render_other_request_marker() {
+		$this->go_to( get_permalink( self::factory()->post->create() ) );
+		$original_time = $_SERVER['REQUEST_TIME_FLOAT'] ?? null;
+		$else_output = '<div class="vk-dynamic-if-else-block"><div class="vk-dynamic-if-else-block__content"><p>fallback</p></div></div>';
+		try {
+			// Marker and attribute at an earlier start time. / 以前の開始時刻の目印と属性。
+			$this->set_request_time( 1700000000.25 );
+			$other_marker = vk_dynamic_if_block_get_else_marker();
+			$other_attribute = vk_dynamic_if_block_get_else_attribute();
+			// The current marker differs from the earlier one. / 現在の目印は以前のものと異なる。
+			$this->set_request_time( 1700000001.5 );
+			$this->assertNotSame( $other_marker, vk_dynamic_if_block_get_else_marker() );
+			$html = $other_marker . '<p' . $other_attribute . '>stale</p>';
+			foreach ( array( 'conditions', 'legacy', 'request' ) as $mode ) {
+				foreach ( array( true, false ) as $matches ) {
+					$attributes = $this->build_attributes( $matches, $mode );
+					$markup = $this->build_saved_block( $attributes, '<p>main</p>' . $this->build_saved_html_block( $html ), '<p>fallback</p>' );
+					$expected = $matches ? "<p>main</p>\n" . $html . "\n" : $else_output;
+					wp_cache_flush();
+					foreach ( array( 1, 2 ) as $pass ) {
+						$this->assertSame( $expected, do_blocks( $markup ), $mode . ' 条件' . (int) $matches . ' 別のリクエストの目印を含む本文 ' . $pass );
+					}
+				}
+			}
+		} finally {
+			$this->set_request_time( $original_time );
 		}
 	}
 }
